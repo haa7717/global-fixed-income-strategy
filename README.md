@@ -1,5 +1,8 @@
 # Global Fixed Income Strategy & Portfolio Research
 
+> **Latest report (Dec 2026):** [PDF, Korean](reports/Fixed_Income_Regime_Report_KR_202612.pdf)  
+> The code and results below are unchanged. The report adds further analysis of the same results.
+
 **U.S. Treasury Rates, Credit Regimes, Portfolio Risk and Performance Attribution**
 
 A systematic fixed-income research project examining whether observable Treasury-rate and corporate-credit conditions can be used to adjust duration and credit exposure in a bond portfolio.
