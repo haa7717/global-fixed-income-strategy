@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 from openpyxl import Workbook
 from openpyxl.chart import LineChart, Reference, BarChart
+from openpyxl.chart.shapes import GraphicalProperties
+from openpyxl.drawing.line import LineProperties
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as L
@@ -31,11 +33,13 @@ IDS = list(U)
 NB = len(IDS)
 
 FN = "맑은 고딕"
-NAVY, GR = "1F3352", "E9EDF2"
+# 장식색은 무채색만 쓴다. 입력, 가정, 외부 자료, 연결을 구분하는 기능색은 f_in, f_ext, f_link, fill_in, fill_hyp에 따로 둔다
+TEXT, MUTED, HEAD, PORT, BENCH = "242424", "686868", "E4E2DF", "3A3A3A", "BDBAB6"
 f_in, f_ext, f_calc, f_link = (Font(name=FN, size=9, color=c) for c in ("0000FF", "7A3E00", "000000", "008000"))
-f_b, f_h, f_t, f_n = Font(name=FN, size=9, bold=True), Font(name=FN, size=9, bold=True, color="FFFFFF"), Font(name=FN, size=13, bold=True, color=NAVY), Font(name=FN, size=8, color="5B6570")
-fill_h, fill_in, fill_hyp, fill_s = PatternFill("solid", fgColor=NAVY), PatternFill("solid", fgColor="FFF9DB"), PatternFill("solid", fgColor="FBE9DD"), PatternFill("solid", fgColor=GR)
-line = Border(bottom=Side(style="hair", color="B8C0CA"))
+f_b, f_h, f_t, f_n = Font(name=FN, size=9, bold=True), Font(name=FN, size=9, bold=True, color=TEXT), Font(name=FN, size=13, bold=True, color=TEXT), Font(name=FN, size=8, color=MUTED)
+fill_h, fill_in, fill_hyp = PatternFill("solid", fgColor=HEAD), PatternFill("solid", fgColor="FFF9DB"), PatternFill("solid", fgColor="FBE9DD")
+line = Border(bottom=Side(style="hair", color="BDBAB6"))
+line_h = Border(top=Side(style="thin", color=TEXT), bottom=Side(style="thin", color="8F8C88"))
 wb = Workbook()
 wb.remove(wb.active)
 
@@ -70,7 +74,7 @@ def put(ws, a, v, kind="calc", fmt=None, bold=False):
 def head(ws, row, labels, col=1):
     for i, x in enumerate(labels):
         c = ws.cell(row, col + i, x)
-        c.font, c.fill, c.alignment = f_h, fill_h, Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.font, c.fill, c.border, c.alignment = f_h, fill_h, line_h, Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 
 # ---------------------------------------------------------------- Inputs
@@ -262,9 +266,10 @@ ch = BarChart()
 ch.type, ch.title, ch.height, ch.width, ch.roundedCorners = "col", "키레이트별 DV01, USD/bp", 7.5, 20, False
 ch.add_data(Reference(KR, min_col=1, max_col=11, min_row=r + 1, max_row=r + 2), titles_from_data=True, from_rows=True)
 ch.set_categories(Reference(KR, min_col=2, max_col=11, min_row=r))
-for s_, c_ in zip(ch.series, (NAVY, "A7B1BE")):
+for s_, c_ in zip(ch.series, (PORT, BENCH)):
     s_.graphicalProperties.solidFill = c_
 ch.x_axis.delete = ch.y_axis.delete = ch.title.overlay = ch.legend.overlay = False
+ch.y_axis.majorGridlines.spPr = GraphicalProperties(ln=LineProperties(solidFill="E4E2DF", w=6350))
 ch.legend.position = "b"
 KR.add_chart(ch, f"A{r + 6}")
 
