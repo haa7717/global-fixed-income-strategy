@@ -1,0 +1,35 @@
+{
+ "written": "2026-12-24. 이후 수정은 docs/METHODOLOGY.md 8절에 기록",
+ "trade_date": "2026-12-22", "settle_date": "2026-12-23", "horizon_date": "2027-03-23",
+ "key_tenors": [0.25, 0.5, 1, 2, 3, 5, 7, 10, 20, 30],
+ "fred_ids": ["DGS3MO", "DGS6MO", "DGS1", "DGS2", "DGS3", "DGS5", "DGS7", "DGS10", "DGS20", "DGS30"],
+ "treasuries": {"UST2": "91282CRY9", "UST3": "91282CSB8", "UST5": "91282CRZ6", "UST7": "91282CSA0", "UST10": "91282CRX1", "UST20": "912810UZ9", "UST30": "912810UY2"},
+ "hypothetical": {
+  "IG5": {"years": 5, "spread_bp": 80, "sector": "IG"},
+  "IG10": {"years": 10, "spread_bp": 100, "sector": "IG"},
+  "HY5": {"years": 5, "spread_bp": 350, "sector": "HY"}},
+ "aum": 100000000,
+ "benchmark": {"UST2": 13, "UST3": 11, "UST5": 13, "UST7": 9, "UST10": 8, "UST20": 4, "UST30": 7, "IG5": 17, "IG10": 13, "HY5": 5},
+ "portfolio_draft": {"note": "첫 초안. 액티브 듀레이션이 -0.51년으로 한도 0.5년을 넘어 2년 15%를 14%로, 10년 9%를 10%로 바꿈. 이후 2년 14%를 17%로, 3년 15%를 12%로 바꿈(완충력 논거와 비중을 맞추기 위한 변경)", "UST2": 15, "UST10": 9},
+ "portfolio": {"UST2": 17, "UST3": 12, "UST5": 14, "UST7": 9, "UST10": 10, "UST20": 3, "UST30": 5, "IG5": 20, "IG10": 8, "HY5": 2},
+ "limits": {"active_duration": 0.5, "active_krdv01_usd_per_100m": 3500, "ig_weight_active": 5, "hy_weight": 5, "scenario_relative_loss_pct": 0.60},
+ "scenarios": {
+  "평행 +100bp": {"curve": {"0.25": 100, "2": 100, "5": 100, "10": 100, "30": 100}, "IG": 0, "HY": 0},
+  "평행 -100bp": {"curve": {"0.25": -100, "2": -100, "5": -100, "10": -100, "30": -100}, "IG": 0, "HY": 0},
+  "Bull Steepener": {"curve": {"0.25": -75, "2": -75, "5": -55, "10": -30, "30": -10}, "IG": 0, "HY": 0},
+  "Bear Steepener": {"curve": {"0.25": 0, "2": 10, "5": 30, "10": 50, "30": 75}, "IG": 0, "HY": 0},
+  "Bear Flattener": {"curve": {"0.25": 75, "2": 75, "5": 55, "10": 30, "30": 10}, "IG": 0, "HY": 0},
+  "Bull Flattener": {"curve": {"0.25": 0, "2": -10, "5": -30, "10": -50, "30": -75}, "IG": 0, "HY": 0},
+  "스프레드 확대만": {"curve": {"0.25": 0, "2": 0, "5": 0, "10": 0, "30": 0}, "IG": 150, "HY": 500},
+  "경기침체": {"curve": {"0.25": -175, "2": -150, "5": -120, "10": -80, "30": -45}, "IG": 150, "HY": 500},
+  "인플레이션 재상승": {"curve": {"0.25": 75, "2": 100, "5": 90, "10": 75, "30": 70}, "IG": 40, "HY": 150}},
+ "funding": {"sofr_pct": 4.17, "sofr_date": "2026-12-22", "long_spread_bp": 5, "short_rebate_spread_bp": -15, "note": "SOFR 대비 가정. 실제 레포 금리, 스페셜니스, 헤어컷은 확인하지 못함"},
+ "rv": {"long": "UST2", "short": "UST10", "dv01_usd": 10000, "roundtrip_cost_bp_yield": {"UST2": 0.5, "UST10": 0.5},
+  "criteria": {
+   "1": "3개월 순캐리와 롤다운(비용 차감 후)이 0보다 큼",
+   "2": "손익분기 평탄화 폭이 최근 3년 2s10s 3개월 변화 표준편차의 0.5배 이상",
+   "3": "2008년 이후 3개월 평탄화 하위 1% 충격에서 손실이 운용자산 1억 달러의 0.25% 이내"}},
+ "etf": {"cost_bp_per_side": 10, "exec_lag_days": 2, "freeze_end": "2026-07-31",
+  "improved_rule": "금리 3개월 변화 20bp 초과, 스프레드 3개월 변화 10bp 초과일 때만 국면 전환. 2026-12-20 보고서에 적은 제안값을 그대로 한 번만 평가",
+  "improved_criteria": ["전환 빈도 월 20% 이하", "비용 제외 Sharpe가 동일가중 이상"]}
+}

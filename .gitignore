@@ -11,3 +11,8 @@ data/processed/
 # OS
 .DS_Store
 Thumbs.db
+# macOS, Windows, Python
+__pycache__/
+.pytest_cache/
+*.pyc
+private/

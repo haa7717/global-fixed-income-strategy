@@ -1,405 +1,75 @@
-# Global Fixed Income Strategy & Portfolio Research
+# Fixed Income Strategy & Portfolio Risk
 
-> **Latest report (Dec 2026):** [PDF, Korean](reports/Fixed_Income_Regime_Report_KR_202612.pdf)  
-> The code and results below are unchanged. The report adds further analysis of the same results.
+미국 채권 운용전략과 포트폴리오 위험. 실제 국채 가격으로 곡선과 종목을 평가하고, 1억 달러 가상 포트폴리오의 금리, 커브, 크레딧 위험과 상대가치 전략을 검토한 개인 연구입니다.
 
-**U.S. Treasury Rates, Credit Regimes, Portfolio Risk and Performance Attribution**
-
-A systematic fixed-income research project examining whether observable Treasury-rate and corporate-credit conditions can be used to adjust duration and credit exposure in a bond portfolio.
-
-The project follows the research workflow from market-data construction and pre-specified regime definition to portfolio design, transaction-cost-aware backtesting, duration/DV01 analysis, stress testing, performance attribution, and implementation robustness.
-
----
-
-## Research Question
-
-**Can observable rate and credit-spread regimes be used to adjust duration and credit exposure in a fixed-income portfolio, and does such positioning improve downside risk and risk-adjusted performance relative to static bond allocations?**
-
-The objective was not to search for the highest-returning backtest.
-
-Instead, the project tested whether a simple and economically interpretable fixed-income allocation framework could improve portfolio behavior, particularly during stressed market environments.
-
----
-
-## Research Design
-
-### Market Indicators
-
-**U.S. Treasury Rates**
-- 2-Year
-- 5-Year
-- 10-Year
-- 30-Year
-
-**Yield-Curve Measures**
-- 2s10s
-- 5s30s
-
-**Credit**
-- Moody's Baa corporate spread relative to the 10-Year Treasury
-
-### Investable Universe
-
-| ETF | Role |
+| 결과물 | 내용 |
 |---|---|
-| SHY | Short-duration U.S. Treasury |
-| IEF | Intermediate-duration U.S. Treasury |
-| TLT | Long-duration U.S. Treasury |
-| LQD | Investment-grade corporate credit |
-| HYG | High-yield corporate credit |
+| [Research Note (PDF, 6쪽)](reports/Fixed_Income_Research_Note.pdf) | 투자 판단, 커브, 가격평가, 포트폴리오 위험, 상대가치, 기존 전략 검증 |
+| [Market View (PDF, 1쪽)](reports/Rates_Credit_Market_View.pdf) | 시장 전망, 운용 아이디어, 판단 변경 조건 |
+| [Risk Workbook (Excel)](reports/Fixed_Income_Risk_Workbook.xlsx) | 금리와 스프레드를 바꾸면 곡선부터 손익까지 다시 계산되는 수식 모델 |
 
-### Sample
+가격 기준일 2026-12-22, 작성일 2026-12-24.
 
-- Daily market data: January 2008 – July 2026
-- Portfolio decisions: Monthly
-- First executable strategy month: May 2008
-- Backtest observations: 219 months
+## 결론
 
----
+1. **듀레이션은 소폭 줄인다.** 5.17년으로 벤치마크 5.65년보다 짧다. 2년 국채를 4%p 늘리고 20~30년 국채를 3%p 줄였다. 3개월 동안 버틸 수 있는 금리 상승폭이 2년물 11.3bp, 10년물 3.2bp, 30년물 1.8bp이기 때문이다. 대가로 3개월 캐리와 롤다운은 0.27%로 벤치마크 0.31%보다 작다.
+2. **하이일드는 5%에서 2%로 줄인다.** 침체 시나리오에서 포트폴리오는 +2.57%로 벤치마크보다 0.76%p 낫다. 반대로 금리가 100bp 내리면 0.54%p 뒤진다.
+3. **2s10s 스티프너는 채택하지 않는다.** 비용을 뺀 3개월 캐리는 플러스지만 손익분기가 5.0bp에 그친다. 세 채택 기준 가운데 두 개를 충족하지 못했다.
+4. **기존 ETF 국면 전략은 미채택을 유지한다.** 체결 시점, 비용, 무위험수익률을 바로잡으면 Sharpe는 0.20으로 동일가중 0.33보다 낮다. 12월 20일 보고서에서 제안한 전환 기준도 그때 적은 채택 기준에 미달했다.
 
-## Pre-Specified Market Regimes
+![시나리오 손익](reports/figures/scenario_pnl.png)
 
-The strategy uses two simple three-month signals.
+## 모델과 검증
 
-### Rate Signal
+- **할인곡선.** Treasury par yield 10개 만기를 선형 보간해 반기 par yield를 만들고 QuantLib으로 부트스트랩. 노드 사이는 ln D 선형 보간. par yield를 zero rate로 쓰지 않음
+- **종목.** 국채 7종은 실제 지표물과 FedInvest 종가. IG와 HY 3종은 상수 스프레드를 얹은 가상 채권
+- **대조.** QuantLib, 직접 작성한 현금흐름 할인, Excel 수식을 비교. 국채 325종에서 QuantLib과 독립 계산의 가격 차이는 10⁻¹² 미만
+- **시장 적합도.** 곡선이 계산한 YTM과 실제 YTM의 차이는 2~5년 구간 중간값 0.5bp, 10~20년 구간 6.4bp. 수식이 맞는 것과 시장에 맞는 것은 구분해서 기록
+- **위험.** 키레이트 DV01 합계와 평행 이동 DV01 일치, 스트레스는 근사가 아닌 재평가, 캐리와 롤다운은 현금 손익과 대사
 
-Three-month change in the U.S. 10-Year Treasury yield:
+![키레이트 DV01](reports/figures/key_rate_dv01.png)
 
-- **Falling:** 3M yield change < 0
-- **Rising:** 3M yield change > 0
+방법과 정의는 [docs/METHODOLOGY.md](docs/METHODOLOGY.md), 가정과 채택 기준은 [config/assumptions.json](config/assumptions.json)에 있습니다.
 
-### Credit Signal
+## 기존 ETF 전략, 수정 전후
 
-Three-month change in the Baa corporate credit spread:
-
-- **Tightening:** 3M spread change < 0
-- **Widening:** 3M spread change > 0
-
-These signals generate four primary regimes:
-
-1. Falling Rates / Tightening Credit
-2. Falling Rates / Widening Credit
-3. Rising Rates / Tightening Credit
-4. Rising Rates / Widening Credit
-
-Exact zero-change observations are treated as **Stable / Mixed** rather than being forced into a directional regime.
-
-The signal horizon and regime definitions were fixed before portfolio performance was evaluated.
-
----
-
-## Portfolio Design
-
-The strategy separates two economic decisions:
-
-**Rate regime → Duration exposure**
-
-**Credit regime → Corporate-credit exposure**
-
-| Regime | SHY | IEF | TLT | LQD | HYG |
-|---|---:|---:|---:|---:|---:|
-| Falling / Tightening | 10% | 15% | 25% | 30% | 20% |
-| Falling / Widening | 10% | 30% | 40% | 20% | 0% |
-| Rising / Tightening | 35% | 15% | 0% | 30% | 20% |
-| Rising / Widening | 55% | 25% | 0% | 20% | 0% |
-| Stable / Mixed | 20% | 20% | 20% | 20% | 20% |
-
-Falling-rate regimes increase long-duration Treasury exposure.
-
-Rising-rate regimes shift toward short-duration Treasuries.
-
-Tightening-credit regimes maintain greater corporate-credit exposure, while widening regimes reduce credit exposure and eliminate high-yield exposure.
-
-No portfolio weight was selected using subsequent ETF performance.
-
----
-
-## Backtest Methodology
-
-Portfolio positions are determined using information available at the previous month-end.
-
-**Month-end regime at t → Portfolio during month t+1**
-
-The backtest therefore avoids using contemporaneous monthly returns to determine portfolio weights.
-
-Turnover is calculated against drifted pre-trade portfolio weights rather than simply comparing consecutive target weights.
-
-The primary implementation assumption is:
-
-**10 bps transaction cost per one-way turnover**
-
-The initial portfolio allocation is treated as initialization and is not charged transaction cost.
-
-### Static Benchmarks
-
-**Equal Weight**
-- 20% each in SHY, IEF, TLT, LQD, HYG
-
-**Core 60/40**
-- 60% IEF
-- 40% LQD
-
-All portfolios are evaluated over the same period and under the same monthly-rebalancing and transaction-cost framework.
-
----
-
-## Main Results
-
-| Metric | Regime Strategy | Equal Weight | Core 60/40 |
-|---|---:|---:|---:|
-| Total Return | 73.05% | 81.68% | 78.72% |
-| CAGR | 3.05% | 3.33% | 3.23% |
-| Annualized Volatility | 6.58% | 6.41% | 6.70% |
-| Sharpe (rf = 0) | 0.49 | 0.54 | 0.51 |
-| Maximum Drawdown | **-17.95%** | -20.55% | -22.25% |
-| Calmar Ratio | **0.17** | 0.16 | 0.15 |
-| Annualized Turnover | 195.61% | 7.41% | 3.39% |
-
-### Main Finding
-
-The simple rate-credit regime strategy **did not improve long-run Sharpe or CAGR relative to the static bond allocations**.
-
-Its main observed benefit was instead **downside-risk reduction**.
-
-Maximum drawdown improved from:
-
-- Equal Weight: -20.55%
-- Core 60/40: -22.25%
-
-to:
-
-- Regime Strategy: **-17.95%**
-
-The result is therefore better interpreted as a conditional risk-management effect than as evidence of persistent excess return.
-
----
-
-## Cumulative Performance
-
-![Cumulative Wealth](figures/cumulative_wealth.png)
-
-The static portfolios finished with higher cumulative wealth.
-
-The regime strategy did not generate persistent long-run outperformance.
-
----
-
-## Drawdown Analysis
-
-![Portfolio Drawdowns](figures/drawdowns.png)
-
-The regime strategy experienced a smaller full-sample maximum drawdown than both static benchmarks, although the protection was not uniform across every stress episode.
-
----
-
-## Stress-Period Results
-
-| Period | Portfolio | Cumulative Return | Maximum Drawdown |
-|---|---|---:|---:|
-| Global Financial Crisis | Regime Strategy | 4.28% | -10.57% |
-|  | Equal Weight | 2.69% | -7.37% |
-|  | Core 60/40 | 4.62% | -5.62% |
-| COVID Shock | Regime Strategy | **6.30%** | **-0.12%** |
-|  | Equal Weight | 4.16% | -1.00% |
-|  | Core 60/40 | 5.28% | -0.29% |
-| 2022 Rate Shock | Regime Strategy | **-14.11%** | **-14.04%** |
-|  | Equal Weight | -16.14% | -16.24% |
-|  | Core 60/40 | -16.24% | -16.61% |
-
-The framework provided meaningful protection during the COVID shock and the 2022 rate-hiking period.
-
-However, it did not improve drawdown during the Global Financial Crisis.
-
-This illustrates that a simple rate-credit regime framework is not a universal hedge against fixed-income stress.
-
----
-
-## Duration, DV01 and Scenario Risk
-
-ETF-level effective-duration characteristics are aggregated using portfolio weights to estimate portfolio interest-rate sensitivity.
-
-For a $1 million portfolio:
-
-| Regime | Effective Duration | Rate DV01 | Spread-Duration Proxy |
-|---|---:|---:|---:|
-| Falling / Tightening | 7.85 | $785.1/bp | 2.91 |
-| Falling / Widening | 9.75 | $975.2/bp | 1.55 |
-| Rising / Tightening | 4.56 | $455.8/bp | 2.91 |
-| Rising / Widening | 4.23 | $423.2/bp | 1.55 |
-
-The design therefore meaningfully changes portfolio rate sensitivity across regimes.
-
-For example, the rate DV01 of the Falling / Widening portfolio is more than twice that of the Rising / Widening portfolio.
-
-### Scenario Sensitivity
-
-| Regime | Rates +50bp | Rates +100bp | Credit +100bp | Credit +300bp |
+| 누적 수정 | 국면 전략 연수익 | Sharpe | 최대낙폭 | 동일가중 Sharpe |
 |---|---:|---:|---:|---:|
-| Falling / Tightening | -3.93% | -7.85% | -2.91% | -8.74% |
-| Falling / Widening | -4.88% | -9.75% | -1.55% | -4.64% |
-| Rising / Tightening | -2.28% | -4.56% | -2.91% | -8.74% |
-| Rising / Widening | -2.12% | -4.23% | -1.55% | -4.64% |
+| 기존 결과 재현 | 3.05% | 0.49 | -18.0% | 0.54 |
+| 일별 NAV로 낙폭 측정 | 3.05% | 0.49 | -19.2% | 0.54 |
+| 매수와 매도 금액에 각각 10bp | 2.84% | 0.46 | -19.5% | 0.54 |
+| 자료 공개 이후인 2거래일 뒤 종가 체결 | 2.55% | 0.42 | -20.2% | 0.55 |
+| 3개월 국채 수익률 차감 | 2.55% | 0.20 | -20.2% | 0.33 |
 
-Credit stress uses effective duration as a first-order spread-duration proxy and should therefore be interpreted as a sensitivity estimate rather than exact bond-level repricing.
+2008년 5월부터 2026년 7월까지이며 규칙을 만들 때 이미 본 기간이라 미관측 표본이 아닙니다. 최초 연구의 노트북, 그림, 보고서는 [archive/phase0](archive/phase0)에 보존했습니다.
 
----
+## 재현
 
-## Performance Attribution Proxy
+```bash
+pip install -r requirements.txt
+python scripts/run_analysis.py      # data/public만으로 곡선, 가격, 포트폴리오, 상대가치 계산
+python scripts/build_workbook.py    # LibreOffice가 있으면 수식 값까지 저장
+python scripts/build_reports.py     # Chrome 또는 playwright install chromium, Noto Sans CJK KR 필요
+python scripts/check_consistency.py
+python -m pytest tests
+```
 
-Historical security-level duration and spread-duration series are not available in the public dataset.
+원자료가 없으면 ETF 검증과 Baa 비교는 저장된 결과를 그대로 씁니다. 이 부분까지 다시 계산하려면 먼저 `python scripts/download_data.py`로 원자료를 받습니다. Colab에서도 같은 순서로 실행됩니다.
 
-The attribution is therefore intentionally approximate:
+## 자료와 재배포
 
-**Realized Gross Return = Rate Contribution Proxy + Credit Contribution Proxy + Residual**
+| 자료 | 저장소 포함 | 비고 |
+|---|---|---|
+| Treasury par yield, FedInvest 국채 가격, HQM, 연준 H.15와 GSW, BLS, BEA | 포함 | 미국 정부와 연준 공개자료 |
+| ICE BofA IG, HY OAS | 제외 | FRED가 2026년 4월부터 3년치만 제공하고 ICE가 재배포를 금지 |
+| Moody's Baa 스프레드, Yahoo Finance ETF 가격 | 제외 | 직접 내려받아 사용. 전략 단위 결과만 저장 |
 
-Transaction costs are then deducted separately.
+## 한계
 
-The residual includes effects not captured by the simplified rate and credit proxies, including:
+- IG와 HY는 가상 채권이다. OAS, 부도확률, 유동성을 측정하지 않는다
+- IG 80~100bp, HY 350bp, 레포 가산, 거래비용은 작성자 가정이다
+- 캐리와 롤다운은 곡선 불변을 전제로 한 기준점이며 전망이 아니다
+- 초장기 제로금리는 보간 방법에 민감하다. 30년에서 연준 GSW와 16bp 차이가 난다
+- 스티프너는 현물 가격으로 계산한 가상 전략이다. 공매도, 레포 스페셜, 헤어컷, 선물의 최저가 인도채권은 반영하지 않았다
 
-- carry
-- roll-down
-- convexity
-- changing historical duration
-- spread-basis differences
-- ETF tracking
-- other pricing effects
-
-### Annualized Arithmetic Contribution
-
-| Component | Contribution |
-|---|---:|
-| Rate Contribution Proxy | -0.32% |
-| Credit Contribution Proxy | +0.33% |
-| Residual | +3.41% |
-| Transaction Cost | -0.20% |
-| Actual Net Arithmetic Return | 3.22% |
-
-The rate and credit proxies approximately offset each other over the full sample.
-
-Most long-run return therefore cannot be attributed to the simplified directional rate and credit signals alone.
-
-This is an important limitation of the attribution framework rather than evidence of unexplained alpha.
-
----
-
-## Why Turnover Was High
-
-The strategy generated approximately **196% annualized turnover**.
-
-The main reason was frequent regime switching:
-
-- Regime switches: 105
-- Total backtest months: 219
-- Monthly regime-switch frequency: 47.95%
-
-Average monthly turnover was approximately:
-
-- No regime change: 0.51%
-- Regime change: 33.44%
-
-Thus, implementation drag was driven primarily by discrete regime changes rather than ordinary portfolio drift.
-
----
-
-## Transaction-Cost Robustness
-
-The signal definitions, regime definitions, and portfolio weights were held constant.
-
-Only the transaction-cost assumption was changed.
-
-| Cost | CAGR | Sharpe | Maximum Drawdown |
-|---|---:|---:|---:|
-| 0 bps | 3.25% | 0.52 | -17.55% |
-| 5 bps | 3.15% | 0.51 | -17.73% |
-| **10 bps** | **3.05%** | **0.49** | **-17.95%** |
-| 20 bps | 2.85% | 0.46 | -18.39% |
-
-![Transaction-Cost Sensitivity](figures/transaction_cost_sensitivity.png)
-
-Higher transaction costs predictably reduce performance.
-
-However, even with zero transaction costs, the strategy's Sharpe ratio remains below the Equal Weight benchmark.
-
-Therefore, implementation cost is a meaningful drag but does not fully explain the strategy's long-run underperformance.
-
----
-
-## Current Model View
-
-As of the July 2026 month-end signal:
-
-**Regime: Rising Rates / Tightening Credit**
-
-Model allocation:
-
-| ETF | Weight |
-|---|---:|
-| SHY | 35% |
-| IEF | 15% |
-| TLT | 0% |
-| LQD | 30% |
-| HYG | 20% |
-
-The model therefore favors shorter duration while retaining corporate-credit exposure.
-
-A separate one-page research view is available here:
-
-[U.S. Fixed Income View](reports/fixed_income_view.md)
-
----
-
-## Key Findings
-
-1. **Simple rate-credit regime positioning did not improve long-run Sharpe.**
-2. **The strategy reduced full-sample maximum drawdown relative to both static benchmarks.**
-3. **Downside protection was regime-dependent rather than universal.**
-4. **Duration positioning was useful in selected rate-shock environments.**
-5. **Frequent regime switching generated substantial turnover and implementation drag.**
-6. **Removing transaction costs alone was insufficient to make the strategy outperform on Sharpe.**
-7. **Most long-run return was not explained by the simplified rate and credit attribution proxies.**
-
----
-
-## Limitations
-
-This project deliberately uses a simple and reproducible framework, which creates several limitations.
-
-- ETF-adjusted prices are used as practical total-return proxies rather than institutional bond-index returns.
-- Baa corporate spread is used as a long-history credit proxy and does not exactly match LQD or HYG option-adjusted spreads.
-- Historical ETF-level duration and spread-duration time series are unavailable in the public dataset.
-- Current effective duration is therefore used only as a reference characteristic for risk and attribution analysis.
-- Credit scenario analysis uses effective duration as a spread-duration proxy.
-- The strategy uses coarse regime thresholds and discrete portfolio weights.
-- Frequent regime switching leads to high turnover.
-- Sharpe uses a zero risk-free-rate convention.
-- No tax, bid-ask asymmetry, market impact, or fund-level execution constraints are modeled.
-
-These limitations are documented rather than corrected after observing the backtest.
-
----
-
-## Repository Structure
-
-```text
-global-fixed-income-strategy/
-│
-├── notebooks/
-│   ├── 01_data_pipeline.ipynb
-│   ├── 02_regime_analysis.ipynb
-│   ├── 03_portfolio_design.ipynb
-│   ├── 04_backtest.ipynb
-│   ├── 05_risk_scenarios.ipynb
-│   ├── 06_performance_attribution.ipynb
-│   └── 07_implementation_robustness.ipynb
-│
-├── figures/
-│   ├── cumulative_wealth.png
-│   ├── drawdowns.png
-│   └── transaction_cost_sensitivity.png
-│
-├── reports/
-│   └── fixed_income_view.md
-│
-├── README.md
-├── requirements.txt
-└── .gitignore
+실제 운용 실적이나 투자 권유가 아닙니다. 분석 설계 보조, 코드 작성과 문장 초안에 AI 도구를 사용했고, 계산은 QuantLib, 별도 Python 코드, Excel 수식으로 대조했습니다.
