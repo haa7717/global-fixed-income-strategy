@@ -12,7 +12,7 @@ def build_universe(curve):
     out = {}
     for k, cusip in dt.CFG["treasuries"].items():
         b = dt.treasury({**px.loc[cusip].to_dict(), "cusip": cusip}, k)
-        b.z = b.solve_z(curve, b.extra["clean"] + b.accrued(curve.settle))  # 곡선 대비 잔차를 고정해 시장가격에서 출발
+        b.z = b.solve_z(curve, b.extra["clean"] + b.accrued(curve.settle))  # 곡선 대비 잔차를 고정해 FedInvest 평가가격에서 출발
         b.label = f"국채 {k[3:]}년 {b.coupon}% {b.maturity:%y.%m}"
         out[k] = b
     for k, h in dt.CFG["hypothetical"].items():

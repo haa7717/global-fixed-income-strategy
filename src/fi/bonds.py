@@ -1,4 +1,4 @@
-"""현금흐름 할인으로 채권을 평가한다. QuantLib과 대조하기 위한 독립 구현."""
+"""현금흐름 할인으로 채권을 평가한다. 보고서의 가격, 위험, 시나리오, 캐리 수치를 계산하는 엔진이며 QuantLib을 쓰지 않는다."""
 from dataclasses import dataclass, field
 from datetime import date
 

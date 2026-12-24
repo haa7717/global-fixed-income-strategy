@@ -16,7 +16,7 @@ ps, sc, cr, pf = rd("portfolio_summary"), rd("scenario_pnl_pct"), rd("carry_roll
 N, V, M = "Fixed_Income_Research_Note", "Rates_Credit_Market_View", "README"
 items = [("듀레이션", f"{ps.loc['mod_dur', '포트폴리오']:.2f}", (N, M)), ("벤치마크 듀레이션", f"{ps.loc['mod_dur', '벤치마크']:.2f}", (N, M)), ("침체 손익", f"{sc.p_joint['경기침체']:.2f}", (N, V, M)), ("침체 상대", f"{sc.rel_joint['경기침체']:.2f}", (N, M)),
          ("-100bp 상대", f"{abs(sc.rel_joint['평행 -100bp']):.2f}", (N, V, M)), ("2년 손익분기", f"{cr.breakeven_bp['UST2']:.1f}", (N, V, M)), ("10년 손익분기", f"{cr.breakeven_bp['UST10']:.1f}", (N, V, M)), ("30년 손익분기", f"{cr.breakeven_bp['UST30']:.1f}", (N, V, M)),
-         ("스티프너 손익분기", f"{S['rv']['breakeven_flattening_bp']:.1f}bp", (N, V, M)), ("국면 Sharpe", f"{pf.sharpe['국면 전략']:.2f}", (N, M)), ("동일가중 Sharpe", f"{pf.sharpe['동일가중']:.2f}", (N, M)), ("비용", f"{pf.avg_cost['국면 전략'] * 100:.2f}%", (N,))]
+         ("스티프너 손익분기", f"{S['rv']['breakeven_exact_bp']:.1f}bp", (N, V, M)), ("총수익", f"{S['port_carry']['포트폴리오']['gross']:.2f}%", (N, V, M)), ("초과수익", f"{S['port_carry']['포트폴리오']['total']:.2f}%", (N, V, M)), ("국면 Sharpe", f"{pf.sharpe['국면 전략']:.2f}", (N, M)), ("동일가중 Sharpe", f"{pf.sharpe['동일가중']:.2f}", (N, M)), ("비용", f"{pf.avg_cost['국면 전략'] * 100:.2f}%", (N,))]
 bad = 0
 for n, v, where in items:
     miss = [w for w in where if v not in txt[w]]

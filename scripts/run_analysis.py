@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import brentq
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -111,6 +112,19 @@ sc = pd.DataFrame(rows).set_index("scenario")
 sc["rel_joint"], sc["rel_rate"], sc["rel_spread"] = sc.p_joint - sc.b_joint, sc.p_rate - sc.b_rate, sc.p_spread - sc.b_spread
 save(sc, "scenario_pnl_pct")
 save(pd.concat(det), "scenario_bond_pnl_per100")
+# QuantLib으로 시나리오 곡선을 다시 만들어 전액 재평가와 키레이트 DV01을 대조
+p0 = np.array(dt.par_on(d0))
+dv = []
+for sp in C["scenarios"].values():
+    sv = shock_vector(np.array(ten), sp["curve"])
+    qs, sh_ = qp.build_curve(dt.SETTLE, ten, list(p0 + sv / 100)), cv.shifted(sv)
+    dv += [abs(qp.price(b, dt.SETTLE, qs, z)[0] - b.dirty(sh_, z)) for b in U.values() for z in [b.z + {"UST": 0, "IG": sp["IG"], "HY": sp["HY"]}[b.sector] / 1e4]]
+dk = []
+for i, t in enumerate(ten):
+    e = np.eye(len(ten))[i] / 100
+    qu, qd = qp.build_curve(dt.SETTLE, ten, list(p0 + e)), qp.build_curve(dt.SETTLE, ten, list(p0 - e))
+    dk += [abs((qp.price(b, dt.SETTLE, qd)[0] - qp.price(b, dt.SETTLE, qu)[0]) / 2 - kr.loc[k, t]) for k, b in U.items()]
+S["validation"] |= {"scenario_price_ql": float(max(dv)), "krdv01_ql": float(max(dk))}
 L = C["limits"]
 S["limits"] = {"액티브 듀레이션": [P.loc["mod_dur", "차이"], L["active_duration"]], "액티브 키레이트 DV01 최대": [float(K["차이"].abs().max()), L["active_krdv01_usd_per_100m"]],
                "IG 초과 비중": [P.loc["ig", "차이"], L["ig_weight_active"]], "HY 비중": [P.loc["hy", "포트폴리오"], L["hy_weight"]],
@@ -122,12 +136,18 @@ S["sofr"] = sofr
 rows = []
 for k, b in U.items():
     r = carry_roll(b, cv, dt.HORIZON, sofr / 100)
-    rows.append({"id": k, **r, "carry_pct": r["carry"] / r["dirty0"] * 100, "roll_pct": r["rolldown"] / r["dirty0"] * 100, "total_pct": r["total"] / r["dirty0"] * 100,
+    rows.append({"id": k, **r, "carry_pct": r["carry"] / r["dirty0"] * 100, "roll_pct": r["rolldown"] / r["dirty0"] * 100, "total_pct": r["total"] / r["dirty0"] * 100, "gross_pct": (r["total"] - r["funding"]) / r["dirty0"] * 100,
+                 "breakeven_exact_bp": brentq(lambda x: b.dirty(cv.shifted(np.full(len(ten), x)), at=dt.HORIZON) - r["dirty1"] + r["total"], 0, 80),
+                 "fwd_spread_dv01": (b.dirty(cv, b.z - 1e-4, at=dt.HORIZON) - b.dirty(cv, b.z + 1e-4, at=dt.HORIZON)) / 2,
                  "per_dur_bp": r["total"] / r["dirty0"] * 1e4 / bt.mod_dur[k]})
 cr = pd.DataFrame(rows).set_index("id")
 save(cr, "carry_rolldown")
-S["port_carry"] = {n: {c: float((w * cr[c + "_pct"]).sum() / 100) for c in ("carry", "roll", "total")} for n, w in (("포트폴리오", wp), ("벤치마크", wb))}
-S["spread_breakeven_bp"] = {k: float((cr.total_pct[k] - cr.total_pct[u]) / 100 * bt.dirty[k] / bt.spread_dv01[k]) for k, u in (("IG5", "UST5"), ("IG10", "UST10"), ("HY5", "UST5"))}
+S["port_carry"] = {n: {c: float((w * cr[c + "_pct"]).sum() / 100) for c in ("carry", "roll", "total", "gross")} for n, w in (("포트폴리오", wp), ("벤치마크", wb))}
+# 같은 만기 국채보다 더 번 금액을 종료일 스프레드 DV01로 나눈 근사와, 종료일 가격을 다시 구한 값
+pairs = (("IG5", "UST5"), ("IG10", "UST10"), ("HY5", "UST5"))
+xs = {k: float(cr.total_pct[k] - cr.total_pct[u]) / 100 * bt.dirty[k] for k, u in pairs}
+S["spread_breakeven_bp"] = {k: x / float(cr.fwd_spread_dv01[k]) for k, x in xs.items()}
+S["spread_breakeven_exact_bp"] = {k: float(brentq(lambda s: U[k].dirty(cv, U[k].z + s / 1e4, at=dt.HORIZON) - cr.dirty1[k] + x, 0, 200)) for k, x in xs.items()}
 # HQM: 월평균 스팟(반기 복리)과 GSW 제로(연속복리를 반기로 변환) 월평균 비교
 h = pd.read_csv(dt.PUB / "treasury_hqm_corporate_spot.csv", index_col=0)
 S["hqm_spread_nov_bp"] = {n: float(h.loc["2026-11-01", f"HQMCB{n}YR"] - (200 * (np.exp(g.loc["2026-11-01":"2026-11-30", f"SVENY{n:02d}"] / 200) - 1)).mean()) * 100 for n in (5, 10)}
@@ -163,7 +183,8 @@ grid = pd.DataFrame({f"{x:+d}": {f"{y:+d}": rv_pnl(y - x / 2, y + x / 2, dt.HORI
 grid.index.name = "평행 이동 bp, 열은 2s10s 변화 bp"
 save(grid, "rv_grid_3m")
 inst = {"평행 +50bp": rv_pnl(50, 50), "평행 -50bp": rv_pnl(-50, -50), "확대 25bp": rv_pnl(-12.5, 12.5), "축소 25bp": rv_pnl(12.5, -12.5)}
-S["rv"] = {"face_long": qL, "face_short": qS, "mv_long": qL * lo.dirty(cv) / 100, "mv_short": qS * sh.dirty(cv) / 100, "net_3m": net, "breakeven_flattening_bp": be, "cost": cost, "instant": inst,
+be_x = -brentq(lambda x: rv_pnl(-x / 2, x / 2, dt.HORIZON) + net, -100, 0)  # 전체 재평가 손익분기
+S["rv"] = {"breakeven_exact_bp": be_x, "gross_exposure": qL * lo.dirty(cv) / 100 + qS * sh.dirty(cv) / 100, "avg_fwd_dv01": (fL + fS) / 2, "face_long": qL, "face_short": qS, "mv_long": qL * lo.dirty(cv) / 100, "mv_short": qS * sh.dirty(cv) / 100, "net_3m": net, "breakeven_flattening_bp": be, "cost": cost, "instant": inst,
            "krdv01": {str(t): float(kr.loc[rv["long"], t] * qL / 100 - kr.loc[rv["short"], t] * qS / 100) for t in ten}, "equal_notional_dv01": float(curve_dv01(lo, cv) - curve_dv01(sh, cv)) * qS / 100}
 
 hist = pd.read_csv(dt.PUB / "h15_rates_history.csv", index_col=0, parse_dates=True)
@@ -177,10 +198,10 @@ if True:
     hk = ch[(fr.DTB3.dropna().diff(63).reindex(ch.index) > .25)]
     q1 = float(full.quantile(.01))
     loss1 = rv_pnl(-q1 / 2, q1 / 2, dt.HORIZON) + net
-    ratio = be / float(l3.std())
+    ratio = be_x / float(l3.std())
     S["rv"] |= {"slope_now": float(sl.iloc[-1]), "slope_pct_rank_2008": float((sl["2008":] < sl.iloc[-1]).mean() * 100), "std_3m_3y": float(l3.std()), "std_3m_all": float(full.std()), "be_ratio": ratio,
-                "p01_flattening": q1, "loss_p01": loss1, "loss_p01_pct_aum": loss1 / A * 100, "hist_win_rate": float((full > -be).mean() * 100),
-                "hiking_n": int(len(hk["2008-06-01":])), "hiking_win_rate": float((hk["2008-06-01":] > -be).mean() * 100), "hiking_mean": float(hk["2008-06-01":].mean()),
+                "p01_flattening": q1, "loss_p01": loss1, "loss_p01_dv01": net + q1 * (fL + fS) / 2, "loss_p01_pct_aum": loss1 / A * 100, "hist_win_rate": float((full > -be_x).mean() * 100),
+                "hiking_n": int(len(hk["2008-06-01":])), "hiking_win_rate": float((hk["2008-06-01":] > -be_x).mean() * 100), "hiking_mean": float(hk["2008-06-01":].mean()),
                 "criteria": {"1": bool(net > 0), "2": bool(ratio >= .5), "3": bool(loss1 > -.0025 * A)}}
     chg = {k: (y[k].diff(63) * 100)["2008-06-01":].dropna() for k in y}
     S["history"] = {"rate_3m_max_up": {k: float(v.max()) for k, v in chg.items()}, "rate_3m_max_down": {k: float(v.min()) for k, v in chg.items()}, "rate_3m_std_3y": {k: float(v["2023-12-22":].std()) for k, v in chg.items()}}
@@ -259,13 +280,14 @@ if have_raw:
     S["etf"] = {"months": len(M), "start": str(full["국면 전략"].index[0].date()), "end": end, "switch_rate": sw(st), "switch_rate_thr": sw(st1), "bootstrap": bs, "attribution": att}
     pv = lambda n, k: float(perf.loc[n, k])
     S["etf"]["improved_pass"] = {"전환 빈도": S["etf"]["switch_rate_thr"] <= .20, "비용 제외 Sharpe": pv("전환 기준 적용", "gross_sharpe") >= pv("동일가중", "gross_sharpe")}
-    # 규칙 고정(2026-07-31) 이후 관측
+    # 백테스트 종료(2026-07-31) 이후. 저장소에 비중과 성과가 처음 올라온 시각은 2026-08-31 12:22 KST이므로 8월과 그 이후를 나눈다
     sg2 = etf.month_end_signals(fr["2008-01-01":"2026-11-30"])
     post = {}
     for n, w in (("국면 전략", etf.regime_weights(sg2)[0]), ("동일가중", etf.constant_weights(sg2.index, etf.EQ)), ("60/40", etf.constant_weights(sg2.index, core))):
         nav, _, _ = etf.run(px, w)
-        post[n] = float(nav[:"2026-12-22"].iloc[-1] / nav[:"2026-07-31"].iloc[-1] - 1)
-    S["etf"]["post_freeze"] = post
+        at_ = lambda d: float(nav[:d].iloc[-1])
+        post[n] = {"before_commit": at_("2026-08-31") / at_("2026-07-31") - 1, "after_commit": at_("2026-12-22") / at_("2026-08-31") - 1}
+    S["etf"]["after_backtest"] = post
     lat = {}
     for lg in (1, 2, 5):
         a_, b_ = (etf.run(px, WS[n], lag=lg, end=end)[0] for n in ("국면 전략", "동일가중"))

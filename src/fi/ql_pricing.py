@@ -1,4 +1,4 @@
-"""QuantLib 가격평가. 주 계산 엔진이며 bonds.py의 독립 계산과 대조한다."""
+"""QuantLib 가격평가. 보고서 수치는 curve.py와 bonds.py가 계산하고, 이 모듈은 같은 입력으로 다시 계산해 대조하는 데 쓴다."""
 import numpy as np
 import QuantLib as ql
 

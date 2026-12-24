@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from fi import data as dt, etf, portfolio as pf, ql_pricing as qp  # noqa: E402
 from fi.bonds import Bond, carry_roll, curve_dv01, key_rate_dv01  # noqa: E402
-from fi.curve import ParCurve, add_months  # noqa: E402
+from fi.curve import ParCurve, add_months, shock_vector  # noqa: E402
 
 TEN = dt.CFG["key_tenors"]
 
@@ -49,6 +49,16 @@ def test_quantlib_matches_independent(cv, uni):
         assert d == pytest.approx(b.dirty(cv), abs=1e-9) and a == pytest.approx(b.accrued(dt.SETTLE), abs=1e-10)
         r, k = b.risk(b.dirty(cv), dt.SETTLE), qp.analytics(b, dt.SETTLE, c)
         assert r["mod_dur"] == pytest.approx(k["mod_dur"], abs=1e-8) and r["convexity"] == pytest.approx(k["convexity"], abs=1e-6) and r["ytm"] == pytest.approx(k["ytm"], abs=1e-10)
+
+
+def test_quantlib_matches_scenarios(cv, uni):
+    """시나리오 곡선을 QuantLib으로 다시 만들어도 재평가 가격이 같다."""
+    for sp in dt.CFG["scenarios"].values():
+        s = shock_vector(np.array(TEN), sp["curve"])
+        q = qp.build_curve(dt.SETTLE, TEN, list(np.array(dt.par_on("2026-12-22")) + s / 100))
+        for b in uni.values():
+            z = b.z + {"UST": 0, "IG": sp["IG"], "HY": sp["HY"]}[b.sector] / 1e4
+            assert qp.price(b, dt.SETTLE, q, z)[0] == pytest.approx(b.dirty(cv.shifted(s), z), abs=1e-9)
 
 
 def test_model_starts_from_market_price(cv, uni):

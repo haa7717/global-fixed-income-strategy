@@ -75,9 +75,9 @@ def head(ws, row, labels, col=1):
 
 # ---------------------------------------------------------------- Inputs
 I = sheet("Inputs", "입력값", "노란 칸 파란 글씨: 바꿀 수 있는 입력. 주황 칸: 작성자 가상 가정. 갈색 글씨: 외부 자료 원값. 검정: 수식. 단위는 %와 bp로 표시", [30, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13])
-for r, (a, v, k, fm, n) in enumerate([("가격 기준일", dt.TRADE, "ext", "yyyy-mm-dd", "FedInvest 가격, Treasury par yield"), ("결제일", dt.SETTLE, "ext", "yyyy-mm-dd", "T+1. 바꾸면 Cashflows의 일정도 다시 만들어야 함"),
+for r, (a, v, k, fm, n) in enumerate([("가격 기준일", dt.TRADE, "ext", "yyyy-mm-dd", "FedInvest 평가가격, Treasury par yield"), ("결제일", dt.SETTLE, "ext", "yyyy-mm-dd", "T+1 가정. 바꾸면 Cashflows의 일정도 다시 만들어야 함"),
                                       ("보유기간 종료일", dt.HORIZON, "in", "yyyy-mm-dd", "3개월. 다음 이자지급일 이전으로만 변경"), ("SOFR, %", C["funding"]["sofr_pct"], "in", "0.00", "뉴욕 연은, FRED SOFR, 2026-12-22"),
-                                      ("매수 조달 가산, bp", C["funding"]["long_spread_bp"], "hyp", "0", "가정. 실제 레포 조건 미확인"), ("매도 담보금리 차감, bp", C["funding"]["short_rebate_spread_bp"], "hyp", "0", "가정. 스페셜이면 더 낮아짐"),
+                                      ("매수 조달 가산, bp (RV만)", C["funding"]["long_spread_bp"], "hyp", "0", "가정. 실제 레포 조건 미확인"), ("매도 담보금리 차감, bp (RV만)", C["funding"]["short_rebate_spread_bp"], "hyp", "0", "가정. 스페셜이면 더 낮아짐"),
                                       ("운용자산, USD", C["aum"], "in", "#,##0", "가상 포트폴리오"), ("RV 목표 DV01, USD/bp", C["rv"]["dv01_usd"], "in", "#,##0", ""), ("다리별 왕복비용, 수익률 bp", .5, "hyp", "0.00", "가정")], 4):
     put(I, f"A{r}", a, "lab"); put(I, f"B{r}", v, k, fm); put(I, f"C{r}", n, "note")
 SET, HOR, SOFR, FL, FS_, AUM, RVD, RVC = ("Inputs!$B$" + str(i) for i in range(5, 13))
@@ -105,7 +105,7 @@ for r, (k, v) in enumerate(C["limits"].items(), 39):
 I.freeze_panes = "B4"
 
 # ---------------------------------------------------------------- Curve cases
-cases = [("base", None)] + [("s:" + n, n) for n in SC] + [("user", "user")] + [(f"k{i}{s}", (i, s)) for i in range(10) for s in "+-"] + [("p+", 1), ("p-", -1)] + [(f"rv{x:+d}", x) for x in (-50, -25, -10, 0, 10, 25, 50)]
+cases = [("base", None)] + [("s:" + n, n) for n in SC] + [("user", "user")] + [(f"k{i}{s}", (i, s)) for i in range(10) for s in "+-"] + [("p+", 1), ("p-", -1)] + [(f"rv{x:+d}", x) for x in (-50, -25, -10, 0, 10, 25, 50)] + [("rvBE", -10), ("rvP01", "p01")]
 CC = {n: L(6 + i) for i, (n, _) in enumerate(cases)}
 Q = sheet("Curve", "할인곡선 부트스트랩", "D(n) = (1 - c/2 x sum D) / (1 + c/2). 반기 만기의 par yield는 10개 고시 만기 사이를 선형 보간, 노드 사이는 ln D 선형 보간. 5행부터 10개 만기별 충격(bp), F열은 기준 곡선", [10, 12, 9, 9, 9] + [11] * len(cases))
 head(Q, 4, ["만기", "", "t, 년", "보간 구간", "보간 가중"] + ["기준"] + [n.replace("s:", "") if not isinstance(v, tuple) else f"{TN[v[0]]} {v[1]}1bp" for n, v in cases[1:]])
@@ -129,6 +129,9 @@ for i, t in enumerate(TEN):
             f = (1 if v[1] == "+" else -1) if v[0] == i else 0
         elif n in ("p+", "p-"):
             f = v
+        elif n in ("rvBE", "rvP01"):  # 채택 기준 판정용. 평행 이동 없이 2s10s만 변화
+            w = min(max((t - 2) / 8, 0), 1)
+            f = f"=RV!$B$23*({w - .5:.10g})" if v == "p01" else v * (w - .5)
         else:  # 2s10s 변화 x, 평행 이동은 RV 시트 입력
             w = min(max((t - 2) / 8, 0), 1)
             f = f"=RV!$B$36+({-v / 2 + v * w:.10g})"
@@ -163,12 +166,12 @@ for k, b in U.items():
     flows += [(k, d, j) for j, d in enumerate(ds)]
 pvcols = ["base"] + [f"{t}:{n}" for n in SC + ["user"] for t in ("r", "s", "j")] + [n for n, v in cases if isinstance(v, tuple)] + ["p+", "p-", "z+", "z-"]
 H = ["종목", "지급일", "t, 년", "현금흐름", "구간 k", "가중 w", "스프레드 z", "구분", "t(종료일)", "k(종료일)", "w(종료일)"]
-fcols = ["F0", "F+", "F-"] + [n for n, _ in cases if n.startswith("rv")]
+fcols = ["F0", "F+", "F-", "Fz+", "Fz-"] + [n for n, _ in cases if n.startswith("rv")]
 PV = {n: L(len(H) + 1 + i) for i, n in enumerate(pvcols)}
 FV = {n: L(len(H) + len(pvcols) + 1 + i) for i, n in enumerate(fcols)}
 K = sheet("Cashflows", "종목별 현금흐름과 현재가치", "액면 100 기준. 현재가치 = 현금흐름 x 할인계수 x exp(-z t). r은 금리만, s는 스프레드만, j는 동시. 종료일 열은 보유기간 뒤 같은 만기별 곡선으로 재평가", [8, 11, 8, 10, 7, 7, 9, 7, 8, 7, 7] + [11] * (len(pvcols) + len(fcols)))
 lab = lambda n: {"base": "기준", "p+": "평행 +1bp", "p-": "평행 -1bp", "z+": "스프레드 +1bp", "z-": "스프레드 -1bp"}.get(n) or (f"{TN[int(n[1])]} {n[2]}1bp" if n[0] == "k" else n.replace("user", "사용자"))
-head(K, 4, H + [lab(n) for n in pvcols] + ["종료일 기준", "종료일 +1bp", "종료일 -1bp"] + [f"종료일 {n[2:]}bp" for n in fcols[3:]])
+head(K, 4, H + [lab(n) for n in pvcols] + ["종료일 기준", "종료일 +1bp", "종료일 -1bp", "종료일 스프레드 +1bp", "종료일 스프레드 -1bp"] + [{"rvBE": "종료일 2s10s -10bp", "rvP01": "종료일 2s10s 하위 1%"}.get(n, f"종료일 {n[2:]}bp") for n in fcols[5:]])
 R0, R1 = 5, 4 + len(flows)
 brow = {k: 5 + i for i, k in enumerate(IDS)}
 for r, (k, d, j) in enumerate(flows, R0):
@@ -198,17 +201,18 @@ for r, (k, d, j) in enumerate(flows, R0):
             cs, dz = (n, "0") if n[0] != "z" else ("base", ("0.0001" if n == "z+" else "-0.0001") if U[k].sector != "UST" else "0")
         put(K, f"{PV[n]}{r}", f"=$D{r}*{df(cs)}*EXP(-($G{r}+{dz})*$C{r})", "calc", "0.000000")
     for n in fcols:
-        cs = {"F0": "base", "F+": "p+", "F-": "p-"}.get(n, n)
-        put(K, f"{FV[n]}{r}", f"=IF($B{r}>{HOR},$D{r}*{df(cs, 'J', 'K')}*EXP(-$G{r}*$I{r}),0)", "calc", "0.000000")
+        cs = {"F0": "base", "F+": "p+", "F-": "p-", "Fz+": "base", "Fz-": "base"}.get(n, n)
+        dz = {"Fz+": "+0.0001", "Fz-": "-0.0001"}.get(n, "") if U[k].sector != "UST" else ""
+        put(K, f"{FV[n]}{r}", f"=IF($B{r}>{HOR},$D{r}*{df(cs, 'J', 'K')}*EXP(-($G{r}{dz})*$I{r}),0)", "calc", "0.000000")
 K.freeze_panes = "D5"
 rng = lambda c: f"Cashflows!${c}${R0}:${c}${R1}"
 sm = lambda c, a: f"SUMIF({rng('A')},{a},{rng(c)})"
 
 # ---------------------------------------------------------------- Bonds
 bt = rd("bonds")
-B = sheet("Bonds", "종목별 가격평가", "국채 7종은 실제 지표물이며 시장가격은 FedInvest 종가(2026-12-22). IG와 HY 3종은 가상 채권의 모형가격. QuantLib 열은 Python에서 계산해 붙인 대조용 값",
+B = sheet("Bonds", "종목별 가격평가", "국채 7종은 실제 지표물이며 가격은 재무부 FedInvest End of Day 평가 참고가격(2026-12-22, 체결가 아님). IG와 HY 3종은 가상 채권의 모형가격. QuantLib 열은 Python에서 계산해 붙인 대조용 값",
           [8, 22, 13, 9, 11, 11, 9, 11, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 11, 11, 10, 11, 11, 11])
-head(B, 4, ["종목", "이름", "CUSIP", "쿠폰 %", "만기", "직전 이자일", "다음 이자일", "일수 기준", "시장가격 Clean", "경과이자", "모형 Dirty", "곡선 대비 스프레드 bp", "모형 Clean", "YTM %", "수정 듀레이션", "볼록성", "DV01 (YTM)", "DV01 (곡선)", "키레이트 합", "스프레드 DV01", "QuantLib Clean", "가격 차이", "QuantLib 듀레이션", "듀레이션 차이"])
+head(B, 4, ["종목", "이름", "CUSIP", "쿠폰 %", "만기", "직전 이자일", "다음 이자일", "일수 기준", "평가가격 Clean", "경과이자", "모형 Dirty", "곡선 대비 스프레드 bp", "모형 Clean", "YTM %", "수정 듀레이션", "볼록성", "DV01 (YTM)", "DV01 (곡선)", "키레이트 합", "스프레드 DV01", "QuantLib Clean", "가격 차이", "QuantLib 듀레이션", "듀레이션 차이"])
 B.row_dimensions[4].height = 40
 for k, b in U.items():
     r = brow[k]
@@ -228,7 +232,7 @@ for k, b in U.items():
     n_ = f"((1-J{r}/(D{r}/2))+(ROW(Cashflows!$D${a0}:$D${a1})-{a0}))"
     put(B, f"O{r}", f"=SUMPRODUCT(Cashflows!$D${a0}:$D${a1}/(1+N{r}/200)^{n_},{n_})/2/K{r}/(1+N{r}/200)", "calc", "0.0000")
     put(B, f"P{r}", f"=SUMPRODUCT(Cashflows!$D${a0}:$D${a1}/(1+N{r}/200)^{n_},{n_}*({n_}+1))/4/K{r}/(1+N{r}/200)^2", "calc", "0.0000")
-put(B, f"A{6 + NB}", "국채의 곡선 대비 스프레드는 시장가격과 모형가격이 같아지도록 Python에서 푼 값. 곡선 입력을 바꾸면 이 스프레드를 유지한 채 가격이 변함. 일수 기준 1은 Act/Act ICMA, 0은 30/360", "note")
+put(B, f"A{6 + NB}", "국채의 곡선 대비 스프레드는 평가가격과 모형가격이 같아지도록 Python에서 푼 값. 곡선 입력을 바꾸면 이 스프레드를 유지한 채 가격이 변함. 일수 기준 1은 Act/Act ICMA, 0은 30/360", "note")
 B.freeze_panes = "C5"
 
 # ---------------------------------------------------------------- Key Rate DV01
@@ -331,8 +335,8 @@ for r, a in enumerate(ap.itertuples(), 5):
 XE = 4 + len(ap)
 
 # ---------------------------------------------------------------- Carry
-Y = sheet("Carry Rolldown", "캐리와 롤다운", "만기별 par yield가 종료일까지 그대로라고 볼 때의 3개월 손익, 액면 100 기준. 전망이 아니라 기준점. 캐리 = 이자소득 + 만기수렴 - 조달비용, 롤다운 = 곡선을 타고 내려온 가격 변화", [8, 22] + [11.5] * 18)
-head(Y, 4, ["종목", "이름", "시작 Dirty", "시작 Clean", "시작 경과이자", "종료 Dirty", "종료 경과이자", "종료 Clean", "YTM 고정 Clean", "이자소득", "만기수렴", "롤다운", "조달비용", "캐리", "캐리+롤다운", "현금 대사 차이", "NAV 대비 %", "종료일 DV01", "손익분기 금리상승 bp", "최근 3년 3개월 표준편차 bp"])
+Y = sheet("Carry Rolldown", "캐리와 롤다운", "만기별 par yield가 종료일까지 그대로라고 볼 때의 3개월 손익, 액면 100 기준. 전망이 아니라 기준점. SOFR 차감 전 총수익 = 이자소득 + 만기수렴 + 롤다운. SOFR 차감은 차입이 아니라 현금 운용과의 비교. 손익분기는 종료일 DV01로 나눈 근삿값", [8, 22] + [11.5] * 19)
+head(Y, 4, ["종목", "이름", "시작 Dirty", "시작 Clean", "시작 경과이자", "종료 Dirty", "종료 경과이자", "종료 Clean", "YTM 고정 Clean", "이자소득", "만기수렴", "롤다운", "SOFR 차감", "캐리 (SOFR 차감 후)", "초과수익 (SOFR 차감 후)", "현금 대사 차이", "초과수익 %", "종료일 DV01", "손익분기 금리상승 bp, 근사", "최근 3년 3개월 표준편차 bp", "총수익 % (SOFR 차감 전)"])
 Y.row_dimensions[4].height = 42
 std = S["history"]["rate_3m_std_3y"]
 for k, b in U.items():
@@ -344,20 +348,20 @@ for k, b in U.items():
                          ("G", acc, "calc", "0.0000"), ("H", f"=F{r}-G{r}", "calc", "0.0000"), ("I", f"=PRICE({HOR},Bonds!E{r},Bonds!D{r}/100,Bonds!N{r}/100,100,2,Bonds!H{r})", "calc", "0.0000"), ("J", f"=G{r}-E{r}", "calc", "0.0000"),
                          ("K", f"=I{r}-D{r}", "calc", "0.0000"), ("L", f"=H{r}-I{r}", "calc", "0.0000"), ("M", f"=-C{r}*{SOFR}/100*({HOR}-{SET})/360", "calc", "0.0000"), ("N", f"=J{r}+K{r}+M{r}", "calc", "0.0000"), ("O", f"=N{r}+L{r}", "calc", "0.0000"),
                          ("P", f"=F{r}-C{r}+M{r}-O{r}", "calc", "0.0E+00"), ("Q", f"=O{r}/C{r}*100", "calc", "0.000"), ("R", f"=({sm(FV['F-'], f'A{r}')}-{sm(FV['F+'], f'A{r}')})/2", "calc", "0.000000"), ("S", f"=O{r}/R{r}", "calc", "0.0"),
-                         ("T", std[s1] if s1 else None, "ext", "0.0")):
+                         ("T", std[s1] if s1 else None, "ext", "0.0"), ("U", f"=(J{r}+K{r}+L{r})/C{r}*100", "calc", "0.000")):
         put(Y, f"{c}{r}", v, kd, fm)
 r = 6 + NB
 for j, (n, w) in enumerate((("포트폴리오 %", "C"), ("벤치마크 %", "D"))):
-    put(Y, f"A{r + j}", n, "lab"); put(Y, f"Q{r + j}", f"=SUMPRODUCT(Portfolio!{w}5:{w}14,Q5:Q14)/100", "calc", "0.000")
-head(Y, r + 3, ["스프레드", "손익분기 확대, bp"])
+    put(Y, f"A{r + j}", n, "lab"); put(Y, f"Q{r + j}", f"=SUMPRODUCT(Portfolio!{w}5:{w}14,Q5:Q14)/100", "calc", "0.000"); put(Y, f"U{r + j}", f"=SUMPRODUCT(Portfolio!{w}5:{w}14,U5:U14)/100", "calc", "0.000")
+head(Y, r + 3, ["스프레드", "손익분기 확대 bp, 종료일 DV01 근사"])
 for j, (k, g_) in enumerate((("IG5", "UST5"), ("IG10", "UST10"), ("HY5", "UST5"))):
-    put(Y, f"A{r + 4 + j}", k, "lab"); put(Y, f"B{r + 4 + j}", f"=(Q{brow[k]}-Q{brow[g_]})/100*C{brow[k]}/Bonds!T{brow[k]}", "calc", "0.0")
+    put(Y, f"A{r + 4 + j}", k, "lab"); put(Y, f"B{r + 4 + j}", f"=(Q{brow[k]}-Q{brow[g_]})/100*C{brow[k]}/(({sm(FV['Fz-'], f'A{r + 4 + j}')}-{sm(FV['Fz+'], f'A{r + 4 + j}')})/2)", "calc", "0.0")
 SB = r + 4
 put(Y, f"A{r + 8}", "보유기간 안에 이자지급일이 없는 종목 구성이라 받은 이자는 없고 이자소득은 모두 경과이자 증가분. 종료일을 6월 이후로 바꾸면 이 시트의 이자소득 식은 맞지 않음 (Python 코드는 지급된 이자와 재투자를 처리)", "note")
 Y.freeze_panes = "C5"
 
 # ---------------------------------------------------------------- RV
-V = sheet("RV", "2s10s DV01 중립 스티프너 검토", "2년 매수, 10년 매도. 실제 지표물의 가격과 DV01로 액면을 정한 가상 전략. 판정은 미채택", [34, 16, 16, 16, 16, 16, 16, 16])
+V = sheet("RV", "2s10s DV01 중립 스티프너 검토", "2년 매수, 10년 매도. 실제 지표물의 평가가격과 DV01로 액면을 정한 가상 전략. 자기자본, 헤어컷, 증거금은 가정하지 않음", [44, 16, 16, 16, 16, 16, 16, 16])
 head(V, 4, ["다리", "매수 2년", "매도 10년", "합계"])
 b2, b10 = brow["UST2"], brow["UST10"]
 T_ = "'Carry Rolldown'!"
@@ -370,18 +374,21 @@ for r, (n, a, b, s_, fm) in enumerate(rows, 5):
     put(V, f"A{r}", n, "lab"); put(V, f"B{r}", a, "calc", fm); put(V, f"C{r}", b, "calc", fm)
     if s_:
         put(V, f"D{r}", f"=B{r}+C{r}", "calc", fm)
+rvp = lambda n: f"({sm(FV[n], '"UST2"')}-{sm(FV['F0'], '"UST2"')})*$B$6/100-({sm(FV[n], '"UST10"')}-{sm(FV['F0'], '"UST10"')})*$C$6/100+$D$16"
 head(V, 20, ["손익분기와 과거 분포", "값", "기준", "충족"])
 rv = S["rv"]
-put(V, "A21", "손익분기 평탄화, bp", "lab"); put(V, "B21", "=D16/((B17-C17)/2)", "calc", "0.0")
+put(V, "A21", "손익분기 평탄화 bp, 전체 재평가", "lab"); put(V, "B21", f"=10*D16/(D16-({rvp('rvBE')}))", "calc", "0.00"); put(V, "C21", "0bp와 -10bp 재평가 사이를 보간", "note")
 put(V, "A22", "2s10s 3개월 변화 표준편차, 최근 3년", "lab"); put(V, "B22", rv["std_3m_3y"], "ext", "0.0")
 put(V, "A23", "2s10s 3개월 변화 하위 1%, 2008.06 이후", "lab"); put(V, "B23", rv["p01_flattening"], "ext", "0.0")
-put(V, "A24", f"하위 1% 평탄화 때 손실, DV01 근사, USD (재평가 {S['rv']['loss_p01']:,.0f})", "lab"); put(V, "B24", "=B23*(B17-C17)/2+D16", "calc", "#,##0")
+put(V, "A24", "하위 1% 평탄화 때 손익, 전체 재평가, USD", "lab"); put(V, "B24", f"={rvp('rvP01')}", "calc", "#,##0")
 put(V, "A25", "기준 1. 비용 차감 후 순손익 > 0", "lab"); put(V, "B25", "=D16", "calc", "#,##0"); put(V, "C25", 0, "hyp", "0"); put(V, "D25", '=IF(B25>C25,"예","아니오")')
 put(V, "A26", "기준 2. 손익분기 / 표준편차", "lab"); put(V, "B26", "=B21/B22", "calc", "0.00"); put(V, "C26", .5, "hyp", "0.00"); put(V, "D26", '=IF(B26>=C26,"예","아니오")')
 put(V, "A27", "기준 3. 하위 1% 손실, 운용자산 대비 %", "lab"); put(V, "B27", f"=B24/{AUM}*100", "calc", "0.00"); put(V, "C27", -.25, "hyp", "0.00"); put(V, "D27", '=IF(B27>=C27,"예","아니오")')
 put(V, "A28", "채택 판단", "lab", bold=True); put(V, "D28", '=IF(COUNTIF(D25:D27,"예")=3,"채택","미채택")', "calc", None, True)
 put(V, "A30", "같은 액면으로 맞출 때 순 DV01, USD/bp", "lab"); put(V, "B30", "=(B5-C5)*C6/100", "calc", "#,##0")
 put(V, "A31", "금액을 같게 맞추면 10년 매도 방향의 금리 베팅이 됨", "note")
+put(V, "A32", "설명용 DV01 근사: 손익분기 평탄화, bp", "lab"); put(V, "B32", "=D16/((B17-C17)/2)", "calc", "0.00"); put(V, "C32", "채택 판정에 쓰지 않음", "note")
+put(V, "A33", "설명용 DV01 근사: 하위 1% 손익, USD", "lab"); put(V, "B33", "=B23*(B17-C17)/2+D16", "calc", "#,##0"); put(V, "C33", "=B33-B24", "calc", "#,##0"); put(V, "D33", "근사 - 재평가. 볼록성 차이", "note")
 head(V, 34, ["3개월 뒤 손익, USD", "", "2s10s 변화"])
 put(V, "A35", "2s10s 변화, bp", "lab"); put(V, "A36", "평행 이동, bp", "lab"); put(V, "B36", 0, "in", "0"); put(V, "A37", "순손익, 재평가 + 캐리 - 비용", "lab")
 for i, x in enumerate((-50, -25, -10, 0, 10, 25, 50)):
@@ -423,8 +430,8 @@ put(G, f"A{e + 4}", "2025년 10월 CPI와 실업률은 FRED에 관측치가 없�
 
 # ---------------------------------------------------------------- Curve fit
 fit = rd("treasury_fit")
-J = sheet("Curve Fit", "모형과 실제 시장가격 비교", f"FedInvest 2026-12-22 종가가 있는 국채 {len(fit)}종(잔존 0.55년 초과, 수의상환 제외). 시장 YTM은 YIELD 수식. 잔차가 양수면 시장이 곡선보다 싸게 거래", [13, 9, 12, 9, 12, 12, 11, 11, 11])
-head(J, 4, ["CUSIP", "쿠폰 %", "만기", "잔존, 년", "시장 Clean", "모형 Clean", "시장 YTM %", "잔차 bp", "Python 차이 bp"])
+J = sheet("Curve Fit", "모형과 FedInvest 평가가격 비교", f"FedInvest 2026-12-22 End of Day 가격이 있는 국채 {len(fit)}종(잔존 0.55년 초과, 수의상환 제외). YTM은 YIELD 수식. 잔차가 양수면 평가가격의 YTM이 곡선보다 높음. 보간 방법과 가격 산출 시점 차이가 섞여 있어 저평가로 해석하지 않음", [13, 9, 12, 9, 12, 12, 11, 11, 11])
+head(J, 4, ["CUSIP", "쿠폰 %", "만기", "잔존, 년", "평가 Clean", "모형 Clean", "평가 YTM %", "잔차 bp", "Python 차이 bp"])
 for r, (k, a) in enumerate(fit.iterrows(), 5):
     md = date.fromisoformat(a.maturity)
     put(J, f"A{r}", k, "ext"); put(J, f"B{r}", a.coupon, "ext", "0.000"); put(J, f"C{r}", md, "ext", "yyyy-mm-dd"); put(J, f"D{r}", f"=(C{r}-{SET})/365", "calc", "0.00"); put(J, f"E{r}", a.clean_market, "ext", "0.000000")
@@ -482,11 +489,11 @@ O.column_dimensions["A"].width = 40
 Sx = sheet("Sources", "자료 출처와 이용 조건", "기준일이 다른 자료는 따로 표시", [34, 26, 24, 16, 60])
 head(Sx, 4, ["자료", "제공처", "기간 또는 기준일", "이 파일 포함", "이용 조건과 정의"])
 for r, row in enumerate((
-    ("Treasury Daily Par Yield Curve", "U.S. Treasury, FRED DGS 계열(H.15)", "2026-12-22", "포함", "미국 정부 자료. 지표물 종가 매수호가로 만든 par yield, 반기 복리. zero rate가 아님"),
-    ("국채 종목별 가격", "TreasuryDirect FedInvest", "2026-12-22", "포함", "미국 정부 자료. End of Day 가격을 Clean Price로 사용"),
+    ("Treasury Daily Par Yield Curve", "U.S. Treasury, FRED DGS 계열(H.15)", "2026-12-22", "포함", "미국 정부 자료. 오후 3시 30분경 참고 매수호가(체결가 아님)로 만든 par yield, 반기 복리. 재무부는 단조볼록 방식으로 보간"),
+    ("국채 종목별 가격", "TreasuryDirect FedInvest", "2026-12-22", "포함", "재무부가 뉴욕 연은 호가 자료로 산출해 정부계정 거래와 평가에 쓰는 참고가격. 체결가가 아님. End of Day를 Clean Price로 사용(지표물 YTM이 H.15와 맞는지로 확인). 산출 시각과 호가 기준은 공식 문서에서 확인하지 못함"),
     ("연준 GSW 수익률곡선", "Federal Reserve Board", "2026-12-18", "일부 포함", "연구자료이며 공식 통계가 아니고 수정될 수 있음. 제로는 연속복리, par는 반기"),
     ("HQM 회사채 스팟금리", "U.S. Treasury, FRED HQMCB", "2026-11 월평균", "저장소에 포함", "AAA에서 A등급. IG 스프레드 가정의 근거로만 사용"),
-    ("SOFR, 정책금리", "뉴욕 연은, FRED", "2026-12-22", "값 1개", "조달금리 가정의 기준"),
+    ("SOFR, 정책금리", "뉴욕 연은, FRED", "2026-12-22", "값 1개", "현금 수익률 비교와 RV 조달금리 가정의 기준. 12월 22일분은 다음 영업일 공개"),
     ("CPI, PCE, 고용", "BLS, BEA, FRED", "2026-11", "포함", "계절조정. 이후 수정될 수 있음"),
     ("ICE BofA IG, HY OAS", "ICE Data Indices, FRED", "2023-12 이후만 제공", "제외", "2026년 4월부터 FRED는 3년치만 제공. 사전 서면 승인 없이 재배포 금지라 값을 싣지 않음"),
     ("Moody's Baa 10년 스프레드", "Moody's, FRED BAA10Y", "2008-01 ~ 2026-12-22", "제외", "ETF 신호 계산에만 사용. 원자료는 직접 내려받아야 함"),
@@ -501,14 +508,14 @@ ps, sp_, crr = rd("portfolio_summary"), rd("scenario_pnl_pct"), rd("carry_rolldo
 nodes = rd("curve_nodes")
 items = [("비중 합계, 포트폴리오", f"=Portfolio!C{5 + NB}", 100, 1e-9), ("비중 합계, 벤치마크", f"=Portfolio!D{5 + NB}", 100, 1e-9),
          ("10년 할인계수, QuantLib", f"=Curve!F{N0 + 21}", float(nodes.df_quantlib.iloc[21]), 1e-10), ("30년 할인계수, QuantLib", f"=Curve!F{NE}", float(nodes.df_quantlib.iloc[61]), 1e-10),
-         ("국채 7종 모형가격과 시장가격 차이 합", "=SUMPRODUCT(ABS(Bonds!M5:M11-Bonds!I5:I11))", 0, 1e-6), ("종목 10개 가격, QuantLib 차이 최대", "=MAX(MAX(Bonds!V5:V14),-MIN(Bonds!V5:V14))", 0, 1e-6),
+         ("국채 7종 모형가격과 평가가격 차이 합", "=SUMPRODUCT(ABS(Bonds!M5:M11-Bonds!I5:I11))", 0, 1e-6), ("종목 10개 가격, QuantLib 차이 최대", "=MAX(MAX(Bonds!V5:V14),-MIN(Bonds!V5:V14))", 0, 1e-6),
          ("종목 10개 듀레이션, QuantLib 차이 최대", "=MAX(MAX(Bonds!X5:X14),-MIN(Bonds!X5:X14))", 0, 1e-5), ("10년물 볼록성, QuantLib", f"=Bonds!P{b10}", float(bt.cx_quantlib["UST10"]), 1e-4),
          ("키레이트 합 - 평행 DV01, 포트폴리오 USD", f"='Key Rate DV01'!L{KP}-'Key Rate DV01'!M{KP}", 0, .5), ("재평가, QuantLib 차이 최대 %p", f"=MAX(MAX(Approximation!I5:I{XE}),-MIN(Approximation!I5:I{XE}))", 0, 1e-5),
          ("국채 325종 YTM, Python 차이 최대 bp", f"=MAX(MAX('Curve Fit'!I5:I{JE}),-MIN('Curve Fit'!I5:I{JE}))", 0, 1e-3), ("포트폴리오 듀레이션", f"=Portfolio!C{M0 + 1}", ps.loc["mod_dur", "포트폴리오"], 1e-5),
          ("포트폴리오 DV01, USD", f"=Portfolio!C{M0 + 3}", ps.loc["dv01_usd", "포트폴리오"], .05), ("경기침체 동시 손익, %", f"=Scenarios!D{5 + SC.index('경기침체')}", sp_.loc["경기침체", "p_joint"], 1e-6),
          ("인플레이션 재상승 상대 손익, %", f"=Scenarios!J{5 + SC.index('인플레이션 재상승')}", sp_.loc["인플레이션 재상승", "rel_joint"], 1e-6), ("금리 +100bp에서 가격 하락", "=IF(Scenarios!D5<0,1,0)", 1, 0), ("스프레드 확대에서 가격 하락", f"=IF(Scenarios!D{5 + SC.index('스프레드 확대만')}<0,1,0)", 1, 0),
          ("캐리와 롤다운 현금 대사 차이 최대", "=MAX(MAX('Carry Rolldown'!P5:P14),-MIN('Carry Rolldown'!P5:P14))", 0, 1e-9), ("2년물 캐리+롤다운", f"='Carry Rolldown'!O{b2}", crr.total["UST2"], 1e-6),
-         ("RV 순 DV01, USD", "=RV!D8", 0, 1e-6), ("RV 3개월 순손익, USD", "=RV!D16", rv["net_3m"], .5), ("RV 2s10s -25bp 손익, USD", "=RV!C37", float(rd("rv_grid_3m").loc[0, "-25"]) if 0 in rd("rv_grid_3m").index else 0, 1),
+         ("RV 순 DV01, USD", "=RV!D8", 0, 1e-6), ("RV 3개월 순손익, USD", "=RV!D16", rv["net_3m"], .5), ("RV 손익분기 평탄화, 전체 재평가 bp", "=RV!B21", rv["breakeven_exact_bp"], .01), ("RV 하위 1% 손익, 전체 재평가 USD", "=RV!B24", rv["loss_p01"], 1), ("HY 스프레드 손익분기, bp", f"='Carry Rolldown'!B{SB + 2}", S["spread_breakeven_bp"]["HY5"], 1e-4), ("포트폴리오 3개월 총수익, %", f"='Carry Rolldown'!U{6 + NB}", S["port_carry"]["포트폴리오"]["gross"], 1e-6), ("RV 2s10s -25bp 손익, USD", "=RV!C37", float(rd("rv_grid_3m").loc[0, "-25"]) if 0 in rd("rv_grid_3m").index else 0, 1),
          ("국면 전략 Sharpe", "='ETF Strategy'!B7", pfm.sharpe["국면 전략"], 1e-6), ("동일가중 Sharpe", "='ETF Strategy'!C7", pfm.sharpe["동일가중"], 1e-6)]
 for r, (n, f, v, tol) in enumerate(items, 5):
     put(Ck, f"A{r}", n, "lab"); put(Ck, f"B{r}", f, "calc", "0.000000"); put(Ck, f"C{r}", float(v), "ext", "0.000000"); put(Ck, f"D{r}", tol, "lab", "0E+00"); put(Ck, f"E{r}", f'=IF(ABS(B{r}-C{r})<=D{r},"일치","확인")')
@@ -522,15 +529,15 @@ for ws, a in ((Ck, f"E5:E{CE}"), (Pp, f"E{LM}:E{LM + 4}"), (V, "D25:D28")):
 A_ = sheet("Summary", "미국 채권 운용전략과 포트폴리오 위험, 계산 파일", "임민하, 2026-12-24. 공개자료로 만든 개인 연구이며 가상 포트폴리오입니다. 실제 운용 실적이 아닙니다", [40, 16, 16, 16, 60])
 head(A_, 4, ["핵심 결과", "포트폴리오", "벤치마크", "차이"])
 for r, (n, p, b, fm) in enumerate((("수정 듀레이션, 년", f"=Portfolio!C{M0 + 1}", f"=Portfolio!D{M0 + 1}", "0.00"), ("DV01, USD/bp", f"=Portfolio!C{M0 + 3}", f"=Portfolio!D{M0 + 3}", "#,##0"), ("YTM, %", f"=Portfolio!C{M0}", f"=Portfolio!D{M0}", "0.00"),
-                                   *((f"{n}, %", f"=Scenarios!D{5 + SC.index(n)}", f"=Scenarios!H{5 + SC.index(n)}", "0.00") for n in ("평행 +100bp", "경기침체", "인플레이션 재상승")), ("3개월 캐리+롤다운, %", f"='Carry Rolldown'!Q{6 + NB}", f"='Carry Rolldown'!Q{7 + NB}", "0.00")), 5):
+                                   *((f"{n}, %", f"=Scenarios!D{5 + SC.index(n)}", f"=Scenarios!H{5 + SC.index(n)}", "0.00") for n in ("평행 +100bp", "경기침체", "인플레이션 재상승")), ("3개월 총수익, SOFR 차감 전, %", f"='Carry Rolldown'!U{6 + NB}", f"='Carry Rolldown'!U{7 + NB}", "0.00"), ("3개월 초과수익, SOFR 차감 후, %", f"='Carry Rolldown'!Q{6 + NB}", f"='Carry Rolldown'!Q{7 + NB}", "0.00")), 5):
     put(A_, f"A{r}", n, "lab"); put(A_, f"B{r}", p, "link", fm); put(A_, f"C{r}", b, "link", fm); put(A_, f"D{r}", f"=B{r}-C{r}", "calc", fm + ";-" + fm)
-for r, (n, f) in enumerate((("2s10s 스티프너 판단", "=RV!D28"), ("기존 ETF 전략 판단", "미채택"), ("전환 기준을 적용한 ETF 전략 판단", "미채택"), ("검산 불일치 개수", f"=Checks!B{CE + 2}")), 13):
+for r, (n, f) in enumerate((("2s10s 스티프너 판단", "=RV!D28"), ("기존 ETF 전략 판단", "미채택"), ("전환 기준을 적용한 ETF 전략 판단", "미채택"), ("검산 불일치 개수", f"=Checks!B{CE + 2}")), 14):
     put(A_, f"A{r}", n, "lab"); put(A_, f"B{r}", f, "link")
 head(A_, 19, ["셀 구분", "예시", "의미"])
 for r, (n, k, t) in enumerate((("입력", "in", "바꿀 수 있는 시장 입력"), ("가상 가정", "hyp", "작성자가 정한 값. 근거는 Inputs 주석"), ("외부 자료", "ext", "공식 자료 또는 Python 결과를 옮긴 값"), ("계산", "calc", "같은 시트의 수식"), ("연결", "link", "다른 시트의 값을 가져온 수식")), 20):
     put(A_, f"A{r}", n, "lab"); put(A_, f"B{r}", 1.23, k, "0.00"); put(A_, f"C{r}", t, "note")
 head(A_, 27, ["사용 방법"])
-for r, t in enumerate(("Inputs 15행의 금리, 16행의 사용자 충격, 20행의 스프레드를 바꾸면 곡선, 가격, 키레이트, 시나리오, 캐리, RV가 다시 계산됨", "국채 가격은 시장가격에서 출발하고, 금리를 바꾸면 곡선 대비 스프레드를 유지한 채 재평가됨", "Portfolio의 비중을 바꾸면 위험 한도 판정이 바뀜. 합계는 100이어야 함",
+for r, t in enumerate(("Inputs 15행의 금리, 16행의 사용자 충격, 21~23행의 스프레드를 바꾸면 곡선, 가격, 키레이트, 시나리오, 캐리, RV가 다시 계산됨", "국채 가격은 FedInvest 평가가격에서 출발하고, 금리를 바꾸면 곡선 대비 스프레드를 유지한 채 재평가됨", "Portfolio의 비중을 바꾸면 위험 한도 판정이 바뀜. 합계는 100이어야 함",
                       "ETF Strategy와 Curve Fit의 갈색 값은 Python 결과. 재현은 github.com/haa7717/global-fixed-income-strategy"), 28):
     put(A_, f"A{r}", t, "note")
 order = ["Summary", "Inputs", "Market Data", "Curve", "Curve Fit", "Bonds", "Cashflows", "Approximation", "Key Rate DV01", "Portfolio", "Scenarios", "Carry Rolldown", "RV", "ETF Strategy", "Sources", "Checks"]

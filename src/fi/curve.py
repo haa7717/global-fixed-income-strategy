@@ -1,4 +1,4 @@
-"""Treasury par yield에서 할인곡선을 만든다. QuantLib을 쓰지 않는 독립 구현.
+"""Treasury par yield에서 할인곡선을 만든다. QuantLib을 쓰지 않으며 보고서 수치에 쓰는 곡선이다.
 
 par yield는 반기 복리 채권수익률이다. 10개 만기 사이를 선형 보간해 반기 만기 60개의 par yield를 만들고
 D(n) = (1 - c/2 * sum D(1..n-1)) / (1 + c/2)로 순서대로 푼다. 노드 사이는 ln D를 선형 보간한다.
