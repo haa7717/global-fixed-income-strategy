@@ -100,7 +100,7 @@ for r, n in enumerate(SC, 27):
 put(I, "A36", "표에 없는 만기는 선형 보간. 과거 3개월 최대 변동과 비교해 작성자가 정한 값", "note")
 head(I, 38, ["위험 한도", "한도"])
 for r, (k, v) in enumerate(C["limits"].items(), 39):
-    put(I, f"A{r}", {"active_duration": "액티브 듀레이션, 년", "active_krdv01_usd_per_100m": "키레이트별 액티브 DV01, USD", "ig_weight_active": "IG 액티브 비중, %p", "hy_weight": "HY 비중, %", "scenario_relative_loss_pct": "시나리오 상대손실, %"}[k], "lab")
+    put(I, f"A{r}", {"active_duration": "액티브 듀레이션, 년", "active_krdv01_usd_per_100m": "키레이트별 액티브 DV01, USD/bp", "ig_weight_active": "IG 액티브 비중, %p", "hy_weight": "HY 비중, %", "scenario_relative_loss_pct": "시나리오 상대손실, %"}[k], "lab")
     put(I, f"B{r}", v, "hyp", "#,##0.00")
 I.freeze_panes = "B4"
 
@@ -212,8 +212,8 @@ sm = lambda c, a: f"SUMIF({rng('A')},{a},{rng(c)})"
 bt = rd("bonds")
 B = sheet("Bonds", "종목별 가격평가", "국채 7종은 실제 지표물이며 가격은 재무부 FedInvest End of Day 평가 참고가격(2026-12-22, 체결가 아님). IG와 HY 3종은 가상 채권의 모형가격. QuantLib 열은 Python에서 계산해 붙인 대조용 값",
           [8, 22, 13, 9, 11, 11, 9, 11, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 11, 11, 10, 11, 11, 11])
-head(B, 4, ["종목", "이름", "CUSIP", "쿠폰 %", "만기", "직전 이자일", "다음 이자일", "일수 기준", "평가가격 Clean", "경과이자", "모형 Dirty", "곡선 대비 스프레드 bp", "모형 Clean", "YTM %", "수정 듀레이션", "볼록성", "DV01 (YTM)", "DV01 (곡선)", "키레이트 합", "스프레드 DV01", "QuantLib Clean", "가격 차이", "QuantLib 듀레이션", "듀레이션 차이"])
-B.row_dimensions[4].height = 40
+head(B, 4, ["종목", "이름", "CUSIP", "쿠폰 %", "만기", "직전 이자일", "다음 이자일", "일수 기준", "평가가격 Clean", "경과이자", "모형 Dirty", "곡선 대비 스프레드 bp", "모형 Clean", "YTM %", "수정 듀레이션", "볼록성", "DV01 (YTM), USD/bp", "DV01 (곡선), USD/bp", "키레이트 DV01 합, USD/bp", "스프레드 DV01, USD/bp", "QuantLib Clean", "가격 차이", "QuantLib 듀레이션", "듀레이션 차이"])
+B.row_dimensions[4].height = 42
 for k, b in U.items():
     r = brow[k]
     prev, ds = b.coupon_dates(dt.SETTLE)
@@ -236,8 +236,8 @@ put(B, f"A{6 + NB}", "국채의 곡선 대비 스프레드는 평가가격과 �
 B.freeze_panes = "C5"
 
 # ---------------------------------------------------------------- Key Rate DV01
-KR = sheet("Key Rate DV01", "키레이트 DV01", "각 고시 만기 par yield만 1bp 움직였을 때의 손익, 위아래 1bp 평균. 선형 보간이라 합계가 평행 이동 DV01과 같음", [22] + [11] * 12)
-head(KR, 4, ["액면 100당, USD"] + TN + ["합계", "평행 이동"])
+KR = sheet("Key Rate DV01", "키레이트 DV01, USD/bp", "각 고시 만기 par yield만 1bp 움직였을 때의 손익, 위아래 1bp 평균. 선형 보간이라 합계가 평행 이동 DV01과 같음", [22] + [11] * 12)
+head(KR, 4, ["액면 100당, USD/bp"] + TN + ["합계", "평행 이동"])
 for k in IDS:
     r = brow[k]
     put(KR, f"A{r}", k, "lab")
@@ -293,7 +293,7 @@ for j, (n, fp, fm) in enumerate((("가중 평균 YTM, %", lambda w: f"=SUMPRODUC
 r = M0 + 12
 head(Pp, r, ["위험 한도", "", "현재", "한도", "판정"])
 LM = r + 1
-for j, (n, f) in enumerate((("액티브 듀레이션, 년", f"=ABS(E{M0 + 1})"), ("키레이트별 액티브 DV01 최대, USD", f"=MAX(MAX('Key Rate DV01'!B{KP + 2}:K{KP + 2}),-MIN('Key Rate DV01'!B{KP + 2}:K{KP + 2}))"), ("IG 액티브 비중, %p", f"=ABS(E{M0 + 7})"), ("HY 비중, %", f"=C{M0 + 8}"), ("시나리오 상대손실 최대, %", "=-MIN(Scenarios!J5:J13)"))):
+for j, (n, f) in enumerate((("액티브 듀레이션, 년", f"=ABS(E{M0 + 1})"), ("키레이트별 액티브 DV01 최대, USD/bp", f"=MAX(MAX('Key Rate DV01'!B{KP + 2}:K{KP + 2}),-MIN('Key Rate DV01'!B{KP + 2}:K{KP + 2}))"), ("IG 액티브 비중, %p", f"=ABS(E{M0 + 7})"), ("HY 비중, %", f"=C{M0 + 8}"), ("시나리오 상대손실 최대, %", "=-MIN(Scenarios!J5:J13)"))):
     q = LM + j
     put(Pp, f"A{q}", n, "lab"); put(Pp, f"C{q}", f, "calc", "#,##0.00"); put(Pp, f"D{q}", f"=Inputs!B{39 + j}", "link", "#,##0.00"); put(Pp, f"E{q}", f'=IF(C{q}<=D{q}+0.0000001,"준수","초과")')
 Pp.freeze_panes = "C5"
@@ -336,7 +336,7 @@ XE = 4 + len(ap)
 
 # ---------------------------------------------------------------- Carry
 Y = sheet("Carry Rolldown", "캐리와 롤다운", "만기별 par yield가 종료일까지 그대로라고 볼 때의 3개월 손익, 액면 100 기준. 전망이 아니라 기준점. SOFR 차감 전 총수익 = 이자소득 + 만기수렴 + 롤다운. SOFR 차감은 차입이 아니라 현금 운용과의 비교. 손익분기는 종료일 DV01로 나눈 근삿값", [8, 22] + [11.5] * 19)
-head(Y, 4, ["종목", "이름", "시작 Dirty", "시작 Clean", "시작 경과이자", "종료 Dirty", "종료 경과이자", "종료 Clean", "YTM 고정 Clean", "이자소득", "만기수렴", "롤다운", "SOFR 차감", "캐리 (SOFR 차감 후)", "초과수익 (SOFR 차감 후)", "현금 대사 차이", "초과수익 %", "종료일 DV01", "손익분기 금리상승 bp, 근사", "최근 3년 3개월 표준편차 bp", "총수익 % (SOFR 차감 전)"])
+head(Y, 4, ["종목", "이름", "시작 Dirty", "시작 Clean", "시작 경과이자", "종료 Dirty", "종료 경과이자", "종료 Clean", "YTM 고정 Clean", "이자소득", "만기수렴", "롤다운", "SOFR 차감", "캐리 (SOFR 차감 후)", "초과수익 (SOFR 차감 후)", "현금 대사 차이", "초과수익 %", "종료일 DV01, USD/bp", "손익분기 금리상승 bp, 근사", "최근 3년 3개월 표준편차 bp", "총수익 % (SOFR 차감 전)"])
 Y.row_dimensions[4].height = 42
 std = S["history"]["rate_3m_std_3y"]
 for k, b in U.items():
@@ -365,7 +365,7 @@ V = sheet("RV", "2s10s DV01 중립 스티프너 검토", "2년 매수, 10년 매
 head(V, 4, ["다리", "매수 2년", "매도 10년", "합계"])
 b2, b10 = brow["UST2"], brow["UST10"]
 T_ = "'Carry Rolldown'!"
-rows = [("곡선 DV01, 액면 100당", f"=Bonds!R{b2}", f"=Bonds!R{b10}", None, "0.000000"), ("액면, USD", f"={RVD}/B5*100", f"={RVD}/C5*100", None, "#,##0"), ("시장가치, USD", f"=B6*Bonds!K{b2}/100", f"=-C6*Bonds!K{b10}/100", "s", "#,##0"),
+rows = [("곡선 DV01, 액면 100당 USD/bp", f"=Bonds!R{b2}", f"=Bonds!R{b10}", None, "0.000000"), ("액면, USD", f"={RVD}/B5*100", f"={RVD}/C5*100", None, "#,##0"), ("시장가치, USD", f"=B6*Bonds!K{b2}/100", f"=-C6*Bonds!K{b10}/100", "s", "#,##0"),
         ("DV01, USD/bp", "=B5*B6/100", "=-C5*C6/100", "s", "#,##0"), ("조달금리, %", f"={SOFR}+{FL}/100", f"={SOFR}+{FS_}/100", None, "0.00"), ("이자소득", f"={T_}J{b2}*B6/100", f"=-{T_}J{b10}*C6/100", "s", "#,##0"),
         ("만기수렴", f"={T_}K{b2}*B6/100", f"=-{T_}K{b10}*C6/100", "s", "#,##0"), ("조달비용, 담보이자", f"=-B7*B9/100*({HOR}-{SET})/360", f"=-C7*C9/100*({HOR}-{SET})/360", "s", "#,##0"), ("캐리", "=SUM(B10:B12)", "=SUM(C10:C12)", "s", "#,##0"),
         ("롤다운", f"={T_}L{b2}*B6/100", f"=-{T_}L{b10}*C6/100", "s", "#,##0"), ("거래비용", f"=-{RVD}*{RVC}", f"=-{RVD}*{RVC}", "s", "#,##0"), ("3개월 순손익, 곡선 불변", "=B13+B14+B15", "=C13+C14+C15", "s", "#,##0"),
@@ -486,20 +486,38 @@ for r, (d, a) in enumerate(mr.iterrows(), MR0):
 O.column_dimensions["A"].width = 40
 
 # ---------------------------------------------------------------- Sources
-Sx = sheet("Sources", "자료 출처와 이용 조건", "기준일이 다른 자료는 따로 표시", [34, 26, 24, 16, 60])
-head(Sx, 4, ["자료", "제공처", "기간 또는 기준일", "이 파일 포함", "이용 조건과 정의"])
+Sx = sheet("Sources", "자료 출처와 이용 조건", "기준일이 다른 자료는 따로 표시", [34, 26, 24, 16, 60, 34, 42, 26])
+LINK = {"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve": "재무부, Daily Treasury Rates",
+        "https://www.treasurydirect.gov/GA-FI/FedInvest/selectSecurityPriceDate": "TreasuryDirect, FedInvest Historical Prices", "https://www.federalreserve.gov/data/nominal-yield-curve.htm": "연준, Nominal Yield Curve",
+        "https://home.treasury.gov/data/treasury-coupon-issues-and-corporate-bond-yield-curve/corporate-bond-yield-curve": "재무부, HQM Corporate Bond Yield Curve", "https://www.newyorkfed.org/markets/reference-rates/sofr": "뉴욕 연은, SOFR",
+        "https://www.bls.gov/cpi/": "BLS, Consumer Price Index", "https://www.bea.gov/data/personal-consumption-expenditures-price-index-excluding-food-and-energy": "BEA, Core PCE Price Index",
+        "https://finance.yahoo.com/quote/TLT/history/": "Yahoo Finance, TLT", "https://www.federalreserve.gov/releases/h15/": "연준, H.15 Selected Interest Rates"}
+head(Sx, 4, ["자료", "제공처", "기간 또는 기준일", "이 파일 포함", "이용 조건과 정의", "시계열 ID 또는 파일", "원자료 링크", "FRED 링크 (대표 시계열)"])
 for r, row in enumerate((
-    ("Treasury Daily Par Yield Curve", "U.S. Treasury, FRED DGS 계열(H.15)", "2026-12-22", "포함", "미국 정부 자료. 오후 3시 30분경 참고 매수호가(체결가 아님)로 만든 par yield, 반기 복리. 재무부는 단조볼록 방식으로 보간"),
-    ("국채 종목별 가격", "TreasuryDirect FedInvest", "2026-12-22", "포함", "재무부가 뉴욕 연은 호가 자료로 산출해 정부계정 거래와 평가에 쓰는 참고가격. 체결가가 아님. End of Day를 Clean Price로 사용(지표물 YTM이 H.15와 맞는지로 확인). 산출 시각과 호가 기준은 공식 문서에서 확인하지 못함"),
-    ("연준 GSW 수익률곡선", "Federal Reserve Board", "2026-12-18", "일부 포함", "연구자료이며 공식 통계가 아니고 수정될 수 있음. 제로는 연속복리, par는 반기"),
-    ("HQM 회사채 스팟금리", "U.S. Treasury, FRED HQMCB", "2026-11 월평균", "저장소에 포함", "AAA에서 A등급. IG 스프레드 가정의 근거로만 사용"),
-    ("SOFR, 정책금리", "뉴욕 연은, FRED", "2026-12-22", "값 1개", "현금 수익률 비교와 RV 조달금리 가정의 기준. 12월 22일분은 다음 영업일 공개"),
-    ("CPI, PCE, 고용", "BLS, BEA, FRED", "2026-11", "포함", "계절조정. 이후 수정될 수 있음"),
-    ("ICE BofA IG, HY OAS", "ICE Data Indices, FRED", "2023-12 이후만 제공", "제외", "2026년 4월부터 FRED는 3년치만 제공. 사전 서면 승인 없이 재배포 금지라 값을 싣지 않음"),
-    ("Moody's Baa 10년 스프레드", "Moody's, FRED BAA10Y", "2008-01 ~ 2026-12-22", "제외", "ETF 신호 계산에만 사용. 원자료는 직접 내려받아야 함"),
-    ("ETF 수정종가", "Yahoo Finance", "2008-01 ~ 2026-12-23", "제외", "개인 이용 조건이라 원자료를 싣지 않음. 전략 단위 결과만 기재")), 5):
+    ("Treasury Daily Par Yield Curve", "U.S. Treasury, FRED DGS 계열(H.15)", "2026-12-22", "포함", "미국 정부 자료. 오후 3시 30분경 참고 매수호가(체결가 아님)로 만든 par yield, 반기 복리. 재무부는 단조볼록 방식으로 보간",
+     "DGS3MO, DGS6MO, DGS1, DGS2, DGS3, DGS5, DGS7, DGS10, DGS20, DGS30", "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve", "DGS10"),
+    ("국채 종목별 가격", "TreasuryDirect FedInvest", "2026-12-22", "포함", "재무부가 뉴욕 연은 호가 자료로 산출해 정부계정 거래와 평가에 쓰는 참고가격. 체결가가 아님. End of Day를 Clean Price로 사용(지표물 YTM이 H.15와 맞는지로 확인). 산출 시각과 호가 기준은 공식 문서에서 확인하지 못함",
+     "CUSIP은 Bonds 시트 C열", "https://www.treasurydirect.gov/GA-FI/FedInvest/selectSecurityPriceDate", None),
+    ("연준 GSW 수익률곡선", "Federal Reserve Board", "2026-12-18", "일부 포함", "연구자료이며 공식 통계가 아니고 수정될 수 있음. 제로는 연속복리, par는 반기",
+     "feds200628.csv의 SVENY, SVENPY", "https://www.federalreserve.gov/data/nominal-yield-curve.htm", None),
+    ("HQM 회사채 스팟금리", "U.S. Treasury, FRED HQMCB", "2026-11 월평균", "저장소에 포함", "AAA에서 A등급. IG 스프레드 가정의 근거로만 사용",
+     "HQMCB5YR, HQMCB10YR", "https://home.treasury.gov/data/treasury-coupon-issues-and-corporate-bond-yield-curve/corporate-bond-yield-curve", "HQMCB10YR"),
+    ("SOFR, 정책금리", "뉴욕 연은, FRED", "2026-12-22", "값 1개", "현금 수익률 비교와 RV 조달금리 가정의 기준. 12월 22일분은 다음 영업일 공개",
+     "SOFR, DFEDTARL, DFEDTARU, DFF", "https://www.newyorkfed.org/markets/reference-rates/sofr", "SOFR"),
+    ("CPI, 실업률, 고용", "BLS, FRED", "2026-11", "포함", "계절조정. 이후 수정될 수 있음", "CPIAUCSL, CPILFESL, UNRATE, PAYEMS", "https://www.bls.gov/cpi/", "CPILFESL"),
+    ("PCE 물가", "BEA, FRED", "2026-11", "포함", "계절조정. 이후 수정될 수 있음", "PCEPI, PCEPILFE", "https://www.bea.gov/data/personal-consumption-expenditures-price-index-excluding-food-and-energy", "PCEPILFE"),
+    ("ICE BofA IG, HY OAS", "ICE Data Indices, FRED", "2023-12 이후만 제공", "제외", "2026년 4월부터 FRED는 3년치만 제공. 사전 서면 승인 없이 재배포 금지라 값을 싣지 않음",
+     "BAMLC0A0CM, BAMLH0A0HYM2", None, "BAMLH0A0HYM2"),
+    ("Moody's Baa 10년 스프레드", "Moody's, FRED BAA10Y", "2008-01 ~ 2026-12-22", "제외", "ETF 신호 계산과 보고서의 스프레드 수준 비교에 사용. 원자료는 직접 내려받아야 함", "BAA10Y", None, "BAA10Y"),
+    ("ETF 수정종가", "Yahoo Finance", "2008-01 ~ 2026-12-23", "제외", "개인 이용 조건이라 원자료를 싣지 않음. 전략 단위 결과만 기재", "SHY, IEF, TLT, LQD, HYG", "https://finance.yahoo.com/quote/TLT/history/", None),
+    ("3개월 국채 수익률", "Federal Reserve Board, FRED", "2008-01 ~ 2026-12-22", "저장소에 포함", "Sharpe의 무위험수익률. 할인 기준 수익률", "DTB3", "https://www.federalreserve.gov/releases/h15/", "DTB3"),
+    ("10년 실질금리, 기대인플레이션", "Federal Reserve Board, 세인트루이스 연은", "2026-12-22", "저장소에 포함", "보고서의 금리 요인 분해에 사용", "DFII10, T10YIE", "https://www.federalreserve.gov/releases/h15/", "DFII10")), 5):
     for j, v in enumerate(row):
-        put(Sx, f"{L(j + 1)}{r}", v, "lab").alignment = Alignment(wrap_text=True, vertical="top")
+        u = f"https://fred.stlouisfed.org/series/{v}" if j == 7 and v else v
+        c = put(Sx, f"{L(j + 1)}{r}", f"FRED {v}" if j == 7 and v else LINK.get(v, v) if j == 6 else v, "lab")
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+        if j > 5 and u:
+            c.hyperlink, c.font = u, Font(name=FN, size=9, color="1D4ED8", underline="single")
 
 # ---------------------------------------------------------------- Checks
 Ck = sheet("Checks", "검산", "Excel 수식과 Python, QuantLib 결과 대조. Inputs를 바꾸면 Python 대조 항목은 불일치로 바뀌는 것이 정상", [58, 16, 16, 14, 10])
@@ -510,12 +528,12 @@ items = [("비중 합계, 포트폴리오", f"=Portfolio!C{5 + NB}", 100, 1e-9),
          ("10년 할인계수, QuantLib", f"=Curve!F{N0 + 21}", float(nodes.df_quantlib.iloc[21]), 1e-10), ("30년 할인계수, QuantLib", f"=Curve!F{NE}", float(nodes.df_quantlib.iloc[61]), 1e-10),
          ("국채 7종 모형가격과 평가가격 차이 합", "=SUMPRODUCT(ABS(Bonds!M5:M11-Bonds!I5:I11))", 0, 1e-6), ("종목 10개 가격, QuantLib 차이 최대", "=MAX(MAX(Bonds!V5:V14),-MIN(Bonds!V5:V14))", 0, 1e-6),
          ("종목 10개 듀레이션, QuantLib 차이 최대", "=MAX(MAX(Bonds!X5:X14),-MIN(Bonds!X5:X14))", 0, 1e-5), ("10년물 볼록성, QuantLib", f"=Bonds!P{b10}", float(bt.cx_quantlib["UST10"]), 1e-4),
-         ("키레이트 합 - 평행 DV01, 포트폴리오 USD", f"='Key Rate DV01'!L{KP}-'Key Rate DV01'!M{KP}", 0, .5), ("재평가, QuantLib 차이 최대 %p", f"=MAX(MAX(Approximation!I5:I{XE}),-MIN(Approximation!I5:I{XE}))", 0, 1e-5),
+         ("키레이트 합 - 평행 DV01, 포트폴리오 USD/bp", f"='Key Rate DV01'!L{KP}-'Key Rate DV01'!M{KP}", 0, .5), ("재평가, QuantLib 차이 최대 %p", f"=MAX(MAX(Approximation!I5:I{XE}),-MIN(Approximation!I5:I{XE}))", 0, 1e-5),
          ("국채 325종 YTM, Python 차이 최대 bp", f"=MAX(MAX('Curve Fit'!I5:I{JE}),-MIN('Curve Fit'!I5:I{JE}))", 0, 1e-3), ("포트폴리오 듀레이션", f"=Portfolio!C{M0 + 1}", ps.loc["mod_dur", "포트폴리오"], 1e-5),
-         ("포트폴리오 DV01, USD", f"=Portfolio!C{M0 + 3}", ps.loc["dv01_usd", "포트폴리오"], .05), ("경기침체 동시 손익, %", f"=Scenarios!D{5 + SC.index('경기침체')}", sp_.loc["경기침체", "p_joint"], 1e-6),
+         ("포트폴리오 DV01, USD/bp", f"=Portfolio!C{M0 + 3}", ps.loc["dv01_usd", "포트폴리오"], .05), ("경기침체 동시 손익, %", f"=Scenarios!D{5 + SC.index('경기침체')}", sp_.loc["경기침체", "p_joint"], 1e-6),
          ("인플레이션 재상승 상대 손익, %", f"=Scenarios!J{5 + SC.index('인플레이션 재상승')}", sp_.loc["인플레이션 재상승", "rel_joint"], 1e-6), ("금리 +100bp에서 가격 하락", "=IF(Scenarios!D5<0,1,0)", 1, 0), ("스프레드 확대에서 가격 하락", f"=IF(Scenarios!D{5 + SC.index('스프레드 확대만')}<0,1,0)", 1, 0),
          ("캐리와 롤다운 현금 대사 차이 최대", "=MAX(MAX('Carry Rolldown'!P5:P14),-MIN('Carry Rolldown'!P5:P14))", 0, 1e-9), ("2년물 캐리+롤다운", f"='Carry Rolldown'!O{b2}", crr.total["UST2"], 1e-6),
-         ("RV 순 DV01, USD", "=RV!D8", 0, 1e-6), ("RV 3개월 순손익, USD", "=RV!D16", rv["net_3m"], .5), ("RV 손익분기 평탄화, 전체 재평가 bp", "=RV!B21", rv["breakeven_exact_bp"], .01), ("RV 하위 1% 손익, 전체 재평가 USD", "=RV!B24", rv["loss_p01"], 1), ("HY 스프레드 손익분기, bp", f"='Carry Rolldown'!B{SB + 2}", S["spread_breakeven_bp"]["HY5"], 1e-4), ("포트폴리오 3개월 총수익, %", f"='Carry Rolldown'!U{6 + NB}", S["port_carry"]["포트폴리오"]["gross"], 1e-6), ("RV 2s10s -25bp 손익, USD", "=RV!C37", float(rd("rv_grid_3m").loc[0, "-25"]) if 0 in rd("rv_grid_3m").index else 0, 1),
+         ("RV 순 DV01, USD/bp", "=RV!D8", 0, 1e-6), ("RV 3개월 순손익, USD", "=RV!D16", rv["net_3m"], .5), ("RV 손익분기 평탄화, 전체 재평가 bp", "=RV!B21", rv["breakeven_exact_bp"], .01), ("RV 하위 1% 손익, 전체 재평가 USD", "=RV!B24", rv["loss_p01"], 1), ("HY 스프레드 손익분기, bp", f"='Carry Rolldown'!B{SB + 2}", S["spread_breakeven_bp"]["HY5"], 1e-4), ("포트폴리오 3개월 총수익, %", f"='Carry Rolldown'!U{6 + NB}", S["port_carry"]["포트폴리오"]["gross"], 1e-6), ("RV 2s10s -25bp 손익, USD", "=RV!C37", float(rd("rv_grid_3m").loc[0, "-25"]) if 0 in rd("rv_grid_3m").index else 0, 1),
          ("국면 전략 Sharpe", "='ETF Strategy'!B7", pfm.sharpe["국면 전략"], 1e-6), ("동일가중 Sharpe", "='ETF Strategy'!C7", pfm.sharpe["동일가중"], 1e-6)]
 for r, (n, f, v, tol) in enumerate(items, 5):
     put(Ck, f"A{r}", n, "lab"); put(Ck, f"B{r}", f, "calc", "0.000000"); put(Ck, f"C{r}", float(v), "ext", "0.000000"); put(Ck, f"D{r}", tol, "lab", "0E+00"); put(Ck, f"E{r}", f'=IF(ABS(B{r}-C{r})<=D{r},"일치","확인")')
